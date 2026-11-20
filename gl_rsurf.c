@@ -1841,10 +1841,12 @@ void R_DrawWaterSurfaces (void)
 
 	//glLoadMatrixf (r_world_matrix); // not needed - Cowcat 2019
 	
+	wb_chain = (gl_waterbatch.value != 0);	// water batches: see gl_warp.c
+
 	if (!gl_texsort.value)
 	{
 		if (!waterchain)
-			return;
+			{ wb_chain = false; return; }
 
 		if (wateralpha < 1.0)
 		{
@@ -1877,9 +1879,16 @@ void R_DrawWaterSurfaces (void)
 					}
 					break;
 				}
+				// water batches (gl_warp.c): the batch is drawn before another
+				// texture is bound
+				if (wb_chain && wb_tex != s->texinfo->texture->gl_texturenum)
+					WaterBatch_Flush ();
+				wb_tex = s->texinfo->texture->gl_texturenum;
 				GL_Bind(s->texinfo->texture->gl_texturenum); // texture repeated, but few use no texsort - Cowcat 2019
 				EmitWaterPolys (s);
 			}
+			if (wb_chain)
+				WaterBatch_Flush ();
 		}
     
 		waterchain = NULL;
@@ -1941,11 +1950,15 @@ void R_DrawWaterSurfaces (void)
 			{
 				EmitWaterPolys (s);
 			}
+			if (wb_chain)
+				WaterBatch_Flush ();	// one draw a texture's chain (gl_warp.c)
 
 			t->texturechain = NULL;
 		}
 	}
 	
+	wb_chain = false;
+
 	if(wateralpha < 1.0)
 	{	
 		glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);

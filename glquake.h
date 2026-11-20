@@ -365,3 +365,9 @@ overflowtimes_t dev_overflows; //this stores the last time overflow messages wer
 #define CONSOLE_RESPAM_TIME 3 // seconds between repeated warning messages
 
 //johnfitz
+
+// water batches (gl_warp.c, 2026-11-20)
+extern cvar_t	gl_waterbatch;
+extern qboolean	wb_chain;
+extern int	wb_tex;
+void WaterBatch_Flush (void);

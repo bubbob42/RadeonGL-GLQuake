@@ -1235,6 +1235,7 @@ void Host_Init (quakeparms_t *parms)
 		Cvar_RegisterVariable (&gl_conalpha);
 		Cvar_RegisterVariable (&gl_conanim);
 		Cvar_RegisterVariable (&r_wateralpha);
+		Cvar_RegisterVariable (&gl_waterbatch);	// water batches (gl_warp.c)
 		Cvar_RegisterVariable (&r_waterwarp);
 
 		// 2019

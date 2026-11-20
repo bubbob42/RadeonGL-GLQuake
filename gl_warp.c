@@ -233,12 +233,59 @@ Does a water warp on the pre-fragmented glpoly_t chain
 
 extern qboolean alphapass;
 
+/*
+ * WATER BATCHES (2026-11-20, glquake-batch). Every water polygon used to be its
+ * own glBegin(GL_POLYGON)/glEnd draw, two library calls a vertex: in demo1 ~24
+ * draws a frame of a few vertices each, all with the same state (counted on a
+ * PiStorm with PiStorm3D's P3D_SEG build: the draw's fixed cost, ~10 us there,
+ * is most of their price; RadeonGL's per-draw cost is higher still).
+ *
+ * Now EmitWaterPolys writes the warped polygons into one array -- position and
+ * the turbulent s,t, as the polygon path sent them -- with their fans as
+ * triangles, and WaterBatch_Flush draws it as one locked glDrawElements, the
+ * way R_FlushWorldBatches draws the world. R_DrawWaterSurfaces sets wb_chain and
+ * flushes before a different texture is bound and at the end, so a texture's
+ * whole chain is one draw; every other caller (brush entities) gets a flush at
+ * the end of each EmitWaterPolys, i.e. one draw a surface. The current colour
+ * (r_wateralpha's glColor4f) applies to array draws without a colour array as
+ * it did to the polygons. gl_waterbatch 0 restores the polygon path.
+ */
+cvar_t		gl_waterbatch = {"gl_waterbatch", "1"};
+qboolean	wb_chain;		// R_DrawWaterSurfaces: flush on a texture change and at the end
+int		wb_tex = -1;		// the texture the batch was written under
+
+#define WB_MAXVERTS	4096
+#define WB_MAXIDX	(WB_MAXVERTS * 3)
+
+static float		wb_v[WB_MAXVERTS * 5];	// x y z s t
+static unsigned short	wb_i[WB_MAXIDX];
+static int		wb_nv, wb_ni;
+
+void WaterBatch_Flush (void)
+{
+	if (wb_ni)
+	{
+		glVertexPointer (3, GL_FLOAT, 5 * sizeof(float), wb_v);
+		glTexCoordPointer (2, GL_FLOAT, 5 * sizeof(float), wb_v + 3);
+		glEnableClientState (GL_VERTEX_ARRAY);
+		glEnableClientState (GL_TEXTURE_COORD_ARRAY);
+		glLockArrays (0, wb_nv);
+		glDrawElements (GL_TRIANGLES, wb_ni, GL_UNSIGNED_SHORT, wb_i);
+		glUnlockArrays ();
+		glDisableClientState (GL_TEXTURE_COORD_ARRAY);
+		glDisableClientState (GL_VERTEX_ARRAY);
+	}
+	wb_nv = 0;
+	wb_ni = 0;
+}
+
 void EmitWaterPolys (msurface_t *fa)
 {
 	glpoly_t  *p;
 	float	  *v;
 	int	  i;
 	float	  s, t, os, ot;
+	qboolean  batch = (gl_waterbatch.value != 0);
 
 	for (p=fa->polys ; p ; p=p->next)
 	{
@@ -266,6 +313,36 @@ void EmitWaterPolys (msurface_t *fa)
 			
 		//glEnd ();
 
+		if (batch)
+		{
+			int	n = p->numverts;
+			int	base;
+			float	*d;
+
+			if (n < 3)
+				continue;
+			if (wb_nv + n > WB_MAXVERTS || wb_ni + 3 * (n - 2) > WB_MAXIDX)
+				WaterBatch_Flush ();
+			base = wb_nv;
+			d = wb_v + 5 * wb_nv;
+			for (i=0, v=p->verts[0] ; i<n ; i++, v+=VERTEXSIZE, d+=5)
+			{
+				d[0] = v[0];
+				d[1] = v[1];
+				d[2] = v[2];
+				d[3] = v[5];
+				d[4] = v[6];
+			}
+			wb_nv += n;
+			for (i=1 ; i<n-1 ; i++)
+			{
+				wb_i[wb_ni++] = (unsigned short)base;
+				wb_i[wb_ni++] = (unsigned short)(base + i);
+				wb_i[wb_ni++] = (unsigned short)(base + i + 1);
+			}
+			continue;
+		}
+
 		glBegin(GL_POLYGON);
 
 		if( alphapass )
@@ -279,6 +356,8 @@ void EmitWaterPolys (msurface_t *fa)
 		
 	}
 
+	if (batch && !wb_chain)
+		WaterBatch_Flush ();
 }
 
 #else
