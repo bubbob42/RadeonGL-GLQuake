@@ -68,6 +68,18 @@ QASFILES := in_amigamouse68k in_amigamousewin68k snd_int68k sys_amiga68k \
 
 QOBJS := $(addprefix $(QOBJ)/,$(addsuffix .o,$(QFILES) $(QEXTRA) $(QASFILES) mathlib68k))
 
+# The late object (2026-11-29, sbarlate.c: the one-row HUD) is linked after
+# everything else, the libraries too, so that no code or data of GLQuake or
+# of its libraries moves: GLQuake's speed on the 68060 follows where its
+# code sits (the first one-row HUD, which moved it, measured 0.2-0.3 %
+# slower). For that the link names the driver's own library group (gcc -v:
+# the same for 68020 to 68060) before it; the driver's copy at the end then
+# finds nothing left to add. The check: m68k-amigaos-nm of GLQuake.sym
+# against a build without it -- every symbol but the late ones in place.
+QLATE := $(QOBJ)/sbarlate.o
+QLIBS := -L$(SDK)/lib -lminigl -lm -lamiga \
+         -Wl,--start-group -lnix20 -lnixmain -lnix -lstubs -lamiga -lgcc -lm -Wl,--end-group
+
 .PHONY: glquake glquake-data clean-glquake
 
 # QuakeLauncher (launcher/quakelauncher.c, 2026-11-07): the start window that
@@ -86,11 +98,9 @@ $(QLAUNCHER): $(QSRC)/launcher/quakelauncher.c $(QSRC)/rglq_version.h $(QSRC)/Ma
 # GLQuake.sym beside the objects for tools/profile.py --prog. Not strip -o
 # on the symbol copy: MEASURED 2026-11-03, that binary (80 KB smaller than
 # the -s link) hung in FS-UAE before the timedemo's first line.
-$(QEXE): $(QOBJS) $(SDK)/lib/libminigl.a | $(QOUT)
-	$(CC) -noixemul $(QCPUFLAG) -m68881 -s -o $@ $(QOBJS) \
-	    -L$(SDK)/lib -lminigl -lm -lamiga
-	$(CC) -noixemul $(QCPUFLAG) -m68881 -o $(QOBJ)/GLQuake.sym $(QOBJS) \
-	    -L$(SDK)/lib -lminigl -lm -lamiga
+$(QEXE): $(QOBJS) $(QLATE) $(SDK)/lib/libminigl.a | $(QOUT)
+	$(CC) -noixemul $(QCPUFLAG) -m68881 -s -o $@ $(QOBJS) $(QLIBS) $(QLATE)
+	$(CC) -noixemul $(QCPUFLAG) -m68881 -o $(QOBJ)/GLQuake.sym $(QOBJS) $(QLIBS) $(QLATE)
 
 # Every C object also depends on the forced-in compat header and on this file
 # (flags); Quake's own headers are not tracked -- `gmake clean-glquake` after

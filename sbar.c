@@ -206,6 +206,7 @@ void Sbar_Init (void)
   	Cvar_RegisterVariable (&pq_teamscores); // JPG - status bar teamscores
   	Cvar_RegisterVariable (&pq_timer); // JPG - status bar timer
   	Cvar_RegisterVariable (&pq_scoreboard_pings); // JPG - ping times in the scoreboard
+  	Sbar_OneRowInit ();	/* sbar_onerow: the HUD in one row (sbarlate.c) */
 
   	sb_sbar = Draw_PicFromWad ("sbar");
   	sb_ibar = Draw_PicFromWad ("ibar");
@@ -1143,12 +1144,17 @@ void Sbar_Draw (void)
   	if (sb_lines && vid.width > 320)
     		Draw_TileClear (0, vid.height - sb_lines, vid.width, sb_lines);
 
-  	if (sb_lines > 24)
+  	/* 2026-11-29: Sbar_OneRow (sbarlate.c) is sb_lines > 24, or the HUD
+  	 * in one row -- the rows then moved there, nothing here draws
+  	 * differently */
+  	if (Sbar_OneRow ())
   	{
     		Sbar_DrawInventory ();
 
     		if (cl.maxclients != 1)
       			Sbar_DrawFrags ();
+
+    		Sbar_OneRowNext ();
   	}
 
   	if (sb_showscores || cl.stats[STAT_HEALTH] <= 0)
@@ -1263,11 +1269,7 @@ void Sbar_Draw (void)
     		Sbar_DrawNum (248, 0, cl.stats[STAT_AMMO], 3, cl.stats[STAT_AMMO] <= 10);
   	}
 
-  	if (vid.width > 320)
-	{
-    		if (cl.gametype == GAME_DEATHMATCH)
-      			Sbar_MiniDeathmatchOverlay ();
-  	}
+  	Sbar_OneRowEnd ();	/* and the deathmatch mini scoreboard (sbarlate.c) */
 }
 
 //=============================================================================
@@ -1583,20 +1585,18 @@ void Sbar_IntermissionOverlay (void)
 }
 
 
-/*
-==================
-Sbar_FinaleOverlay
-
-==================
-*/
-void Sbar_FinaleOverlay (void)
-{
-  	qpic_t  *pic;
-
-  	scr_copyeverything = 1;
-
-  	pic = Draw_CachePic ("gfx/finale.lmp");
-  	Draw_TransPic ( (vid.width-pic->width)/2, 16, pic);
-}
-
-
+/* 2026-11-29: Sbar_FinaleOverlay is in sbarlate.c, moved there to give
+ * back the bytes of the one-row HUD's calls, and this pad makes sbar.o's
+ * code exactly as long as in 1.7.1, so that nothing linked behind it
+ * moves: GLQuake's hot code there (the sound mixer, mathlib68k,
+ * common68k) keeps its places and the 68060's cache sets. 1.7.1's sizes
+ * per processor (m68k-amigaos-size of sbar.o, the check): 68060 16780,
+ * 68040 16748, 68030 16156, 68020 16284. Resize when sbar.c changes. */
+#if defined(__mc68060__)
+#define SBAR_LAYOUT_PAD	64
+#elif defined(__mc68040__)
+#define SBAR_LAYOUT_PAD	72
+#else
+#define SBAR_LAYOUT_PAD	36	/* 68020, 68030 */
+#endif
+const char Sbar_LayoutPad[SBAR_LAYOUT_PAD] = "sbar.o keeps its 1.7.1 size";

@@ -37,3 +37,12 @@ void Sbar_IntermissionOverlay (void);
 // called each frame after the level has been completed
 
 void Sbar_FinaleOverlay (void);
+
+// the HUD in one row (sbarlate.c, 2026-11-29): at viewsize 110 with the 2D
+// at least 640 wide and sbar_onerow 1, Sbar_Draw draws the inventory row
+// beside the status row instead of above it
+void Sbar_OneRowInit (void);	// Sbar_Init: registers sbar_onerow
+qboolean Sbar_OneRow (void);	// true when the inventory row is drawn
+void Sbar_OneRowNext (void);	// from the inventory row to the status row
+void Sbar_OneRowEnd (void);	// and the deathmatch mini scoreboard
+void Sbar_MiniDeathmatchOverlay (void);
