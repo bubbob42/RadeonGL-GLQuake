@@ -47,6 +47,7 @@
 #define vid_supersample		video_data.supersample
 #define ss_had			video_data.ss_had
 #define ss_old			video_data.ss_old
+#define ss_settle		video_data.ss_settle
 #define video_modes		video_state.modes
 #define video_nummodes		video_state.nummodes
 #define video_cursor		video_state.cursor
@@ -196,12 +197,22 @@ static void Video_SSTwoBuffers (void)
 	VID_SetVSync (true);
 }
 
-/* the menu's switch, live: the screen opens anew (the same buffering asked
- * for again, as Display sync does); three buffers become vsync */
+/* the menu's switch, live: the screen opens anew, the new way. RadeonGL
+ * opens a screen of the same size again only when something it compares
+ * differs (Rgl_ResizeContext): the back buffer's size -- a supersampled
+ * one is bigger, so going off or between 2x and 4x reopens with the same
+ * buffering asked again -- or the buffering wish. Going on from a screen
+ * that is not supersampled (MEASURED 2026-12-01, the user: with vsync,
+ * Supersampling did not come on) therefore changes the buffering: from
+ * three buffers to two with vsync, or from two to three for this one
+ * reopen -- the library draws two, supersampled, as it does whenever both
+ * are asked -- after which GLQuake follows with two and vsync
+ * (Video_SSTwoBuffers, a frame later from the page: after the reopen). */
 static void Video_SetSS (int want)
 {
-	int	w, h;
+	int	w, h, was;
 
+	was = Video_SSNow (NULL);
 	Cvar_SetValue ("vid_supersample", want);
 	SetSSVar (want);
 	VID_GetSize (&w, &h);
@@ -209,6 +220,11 @@ static void Video_SetSS (int want)
 
 	if (VID_SupersampleFits (want, w, h) > 0 && VID_GetBuffering () != 0)
 		VID_SetSyncMode (1);
+	else if (VID_SupersampleFits (want, w, h) > 0 && was == 0)
+	{
+		VID_SetBuffering (1);
+		ss_settle = 3;
+	}
 	else
 		VID_SetBuffering (VID_GetBuffering ());
 }
@@ -416,6 +432,10 @@ void M_Video_Draw (void)
 	char	v[40];
 	int	w, h, y, m, f, s;
 	const char	*why;
+
+	/* 2026-12-01: after a reopen asked with three buffers (Video_SetSS) */
+	if (ss_settle > 0 && --ss_settle == 0)
+		Video_SSTwoBuffers ();
 
 	p = Draw_CachePic ("gfx/p_option.lmp");
 	M_DrawPic ((320 - p->width) / 2, 4, p);

@@ -28,9 +28,10 @@ typedef struct
 	cvar_t		supersample;		// vid_supersample: -1 RadeonGL's own, 0, 2, 4
 	int		ss_had;			// RadeonGLSupersample before the game: -1 not looked, 0 none, 1 ss_old
 	char		ss_old[16];
+	int		ss_settle;		// frames until two buffers follow a reopen asked with three (Video_SetSS)
 } videodata_t;
 
-#define VIDEODATA_INIT	{{"vid_supersample", "-1", true}, -1, ""}
+#define VIDEODATA_INIT	{{"vid_supersample", "-1", true}, -1, "", 0}
 
 extern videostate_t	video_state;
 extern videodata_t	video_data;

@@ -4216,11 +4216,11 @@ videodata_t	video_data = VIDEODATA_INIT;
 
 #if defined(__mc68060__)
 #define MENU_PAD_TEXT	2421
-#define MENU_PAD_DATA	76
+#define MENU_PAD_DATA	72
 #define MENU_PAD_BSS	0
 #elif defined(__mc68040__)
 #define MENU_PAD_TEXT	2881
-#define MENU_PAD_DATA	76
+#define MENU_PAD_DATA	72
 #define MENU_PAD_BSS	0
 #else
 #error "menu.c: no pad sizes for this processor -- measure them against its 1.7.1 menu.o"
