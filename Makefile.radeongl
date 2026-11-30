@@ -76,7 +76,9 @@ QOBJS := $(addprefix $(QOBJ)/,$(addsuffix .o,$(QFILES) $(QEXTRA) $(QASFILES) mat
 # the same for 68020 to 68060) before it; the driver's copy at the end then
 # finds nothing left to add. The check: m68k-amigaos-nm of GLQuake.sym
 # against a build without it -- every symbol but the late ones in place.
-QLATE := $(QOBJ)/sbarlate.o
+# 2026-11-30: videolate.c, Video Options with Supersampling (menu.c and
+# gl_vidamiga.c keep their 1.7.1 sizes), behind sbarlate.o, which keeps its place.
+QLATE := $(QOBJ)/sbarlate.o $(QOBJ)/videolate.o
 QLIBS := -L$(SDK)/lib -lminigl -lm -lamiga \
          -Wl,--start-group -lnix20 -lnixmain -lnix -lstubs -lamiga -lgcc -lm -Wl,--end-group
 

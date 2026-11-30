@@ -19,6 +19,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 */
 #include "quakedef.h"
 #include "rglq_version.h"	// RGLQ_VERSION on the credits page
+#include "videolate.h"		// 2026-11-30: the Video Options pages' variables live here
 
 #ifdef _WIN32
 #include "winquake.h"
@@ -1967,490 +1968,11 @@ void M_Sound_Key (int k)
 }
 
 //=============================================================================
-/* VIDEO MENU (2026-11-06; 2026-11-13 three items, the user; 2026-11-22 four)
-
-Options > Video Options: Choose screenmode (its own page, below), Display
-sync (off, vsync, ScrollVPort, ChangeScreenBuffer or, 2026-11-13, the same
-without the DispMessage wait, unsafe: VID_SetSyncMode, live,
-saved as vid_vsync and vid_flipmode), Screen depth (16 or 32 bit, saved as
-vid_bpp, from the next start) and, 2026-11-22, Texture filter (Sharp,
-Bilinear, Trilinear: gl_texturemode, live, saved as that command in
-config.cfg) and, 2026-11-25, Anisotropy (Off, 2x .. 16x up to the library's
-maximum: gl_anisotropy, live, saved as that command) and Frame rate (Off or
-On: drawfps, live, saved).
-*/
-
-#define VIDEO_MAXMODES	40
-#define VIDEO_COLS	3
-
-/* 2026-11-13 (the user): the Video Options page holds three items --
- * Choose screenmode (a page of its own, the modes as before), Display sync
- * (one chooser for the four ways a frame reaches the screen: off, vsync,
- * ScrollVPort, ChangeScreenBuffer -- the two separate items of 1.4 read as
- * independent, and they are not) and Screen depth (16 or 32 bit, from the
- * next start: the library keeps a screen's depth while it runs). */
-#define VIDEO_ITEMS	6
-
-static vidmode_t	video_modes[VIDEO_MAXMODES];
-static int		video_nummodes, video_cursor;
-static int		video_item;		// the Video Options page's cursor
-
-/* Display sync's ways (VID_GetSyncMode), each with its cost in brackets
- * (the user, 2026-11-13): on a line of their own under the label, from x 48
- * -- the longest, 25 characters, would not fit beside it */
-#define VIDEO_SYNCS	5
-
-/* 2026-11-13: the fifth, ChangeScreenBuffer without waiting for the
- * DispMessage (Tim's way): Picasso96's maintainer says it is not safe, so
- * it says so. MEASURED on the A4000D (demo1): no faster than the fourth --
- * 21.6 fps at 1280 x 720 and 17.0 at 1920 x 1080 both ways (vsync 29.8 and
- * 22.5, ScrollVPort 26.7 and 21.9): the order above is the speed order.
- * 34 characters from x 48: the menu's last column. */
-static char		*video_sync[VIDEO_SYNCS] = {"off", "vsync (slower)", "ScrollVPort (fast)",
-					  "ChangeScreenBuffer (slow)", "ChangeScreenBuffer (slow / unsafe)"};
-
-/* 2026-11-13 late: the chooser goes through them fastest first; the
- * numbers (vid_sync, saved as vid_vsync and vid_flipmode) stay as they were.
- * 1.5.1 (2026-11-14): vsync is the default again (gl_vidamiga.c vid_flipmode).
- * MEASURED with RadeonGL 0.14 on the A4000D (demo1, 1280 x 720 / 1920 x
- * 1080): off 32.2 / 28.7 fps, ScrollVPort 32.1 / 30.6 (its helper below the
- * game now; 0.13: 26.6 / 21.9), vsync 29.9 / 22.4, ChangeScreenBuffer
- * 21.6 / 17.0, the same unsafe 21.6 / 17.0. */
-static int		video_sync_order[VIDEO_SYNCS] = {0, 2, 1, 3, 4};
-
-/* the items' rows: Display sync's value takes the line under its label */
-static int		video_item_y[VIDEO_ITEMS] = {48, 56, 72, 80, 88, 96};
-
-/* 2026-11-22 (the user: "offer the filtering choice in video options"):
- * three of gl_texturemode's six modes, named for what they look like.
- * Bilinear is GLQuake's default. Sharp keeps the levels blended (no bands)
- * with square texels up close, as many players set software Quake's look.
- * A mode set from the console that is none of them shows as Custom; Enter
- * goes to Bilinear from there. The names hold with RadeonGL 0.18 and later:
- * up to 0.17 the R200 drew NEAREST_MIPMAP_LINEAR and LINEAR_MIPMAP_NEAREST
- * the wrong way round (RadeonGL src/r200/r200reg.h). */
-#define VIDEO_FILTERS	3
-
-static char		*video_filter[VIDEO_FILTERS] = {"Sharp", "Bilinear", "Trilinear"};
-static char		*video_filter_mode[VIDEO_FILTERS] = {"GL_NEAREST_MIPMAP_LINEAR",
-					  "GL_LINEAR_MIPMAP_NEAREST", "GL_LINEAR_MIPMAP_LINEAR"};
-static char		*video_filter_help[VIDEO_FILTERS] = {
-	"Square texels, as software Quake",
-	"Smooth, mip bands far off",
-	"Smooth, no mip bands"};
-
-/* 2026-11-25 (the user: "yes I want that"): anisotropic filtering, gl_draw.c
- * Draw_SetAnisotropy; the chooser walks 1, 2, 4 .. the library's maximum */
-extern int Draw_MaxAnisotropy (void);
-extern int Draw_Anisotropy (void);
-extern void Draw_SetAnisotropy (int n);
-
-/* the next (or, back, the previous) value, wrapping at the library's maximum */
-static int Video_NextAniso (int back)
-{
-	int	a, m;
-
-	a = Draw_Anisotropy ();
-	m = Draw_MaxAnisotropy ();
-
-	if (back)
-		return (a <= 1) ? m : a / 2;
-
-	return (a >= m) ? 1 : a * 2;
-}
-
-/* 2026-11-25 (the user: "add a menu option in video options to enable it",
- * the fps counter): drawfps, gl_screen.c SCR_DrawFPS, an archived cvar, so
- * config.cfg keeps it. The menu switches between 0 and 1; a 2 from the
- * console (the corner plus a console line each second) shows as such */
-static float Video_DrawFps (void)
-{
-	return Cvar_VariableValue ("drawfps");
-}
-
-/* the running filter's place in video_filter, -1 for another mode */
-static int Video_FilterIndex (void)
-{
-	char	*name;
-	int	i;
-
-	name = Draw_TextureModeName ();
-
-	if (!name)
-		return -1;
-
-	for (i = 0; i < VIDEO_FILTERS; i++)
-		if (!Q_strcasecmp (name, video_filter_mode[i]))
-			return i;
-
-	return -1;
-}
-
-static char		*video_sync_help[VIDEO_SYNCS] = {
-	"Copied at once: fast, tears",
-	"Copied behind the beam",
-	"3 buffers, panned: fast",
-	"3 buffers, Intuition switches",
-	"As before, not waiting: unsafe"};
-
-/* white text in lines of up to 34 characters, broken at spaces (the
- * menu's 320 pixels less the margins) */
-static void Video_PrintWrapped (int x, int y, const char *s)
-{
-	char	line[36];
-	int	n, cut;
-
-	while (*s)
-	{
-		while (*s == ' ')
-			s++;
-
-		n = strlen (s);
-
-		if (n > 34)
-		{
-			for (cut = 34; cut > 0 && s[cut] != ' '; cut--)
-				;
-
-			if (cut == 0)
-				cut = 34;
-		}
-		else
-			cut = n;
-
-		memcpy (line, s, cut);
-		line[cut] = 0;
-		M_PrintWhite (x, y, line);
-		s += cut;
-		y += 8;
-	}
-}
-
-static int Video_Rows (void)
-{
-	return (video_nummodes + VIDEO_COLS - 1) / VIDEO_COLS;
-}
-
-/* the depth saved for the next start: 16 or 32 */
-static int Video_SavedBpp (void)
-{
-	return (Cvar_VariableValue ("vid_bpp") > 16) ? 32 : 16;
-}
-
-void M_Menu_Video_f (void)
-{
-	key_dest = key_menu;
-	m_state = m_video;
-	m_entersound = true;
-	vid_switch_error[0] = 0;	// an old refusal is no news
-}
-
-void M_Video_Draw (void)
-{
-	qpic_t	*p;
-	char	v[40];
-	int	w, h, y, m, f;
-
-	p = Draw_CachePic ("gfx/p_option.lmp");
-	M_DrawPic ((320 - p->width) / 2, 4, p);
-	M_PrintWhite (100, 32, "Video Options");
-
-	VID_GetSize (&w, &h);
-	m = VID_GetSyncMode ();
-
-	M_Print (24, video_item_y[0], "Choose screenmode");
-	sprintf (v, "%dx%d", w, h);
-	M_Print (24 + 18 * 8, video_item_y[0], v);
-	M_Print (24, video_item_y[1], "Display sync");
-	M_Print (48, video_item_y[1] + 8, video_sync[m]);
-	M_Print (24, video_item_y[2], "Screen depth");
-	sprintf (v, "%d bit", Video_SavedBpp ());
-	M_Print (24 + 18 * 8, video_item_y[2], v);
-	f = Video_FilterIndex ();
-	M_Print (24, video_item_y[3], "Texture filter");
-	M_Print (24 + 18 * 8, video_item_y[3], f >= 0 ? video_filter[f] : "Custom");
-	M_Print (24, video_item_y[4], "Anisotropy");
-
-	if (Draw_MaxAnisotropy () < 2)
-		strcpy (v, "none");
-	else if (Draw_Anisotropy () < 2)
-		strcpy (v, "Off");
-	else
-		sprintf (v, "%dx", Draw_Anisotropy ());
-
-	M_Print (24 + 18 * 8, video_item_y[4], v);
-	M_Print (24, video_item_y[5], "Frame rate");
-
-	if (!Video_DrawFps ())
-		strcpy (v, "Off");
-	else if (Video_DrawFps () == 2)
-		strcpy (v, "On + console");
-	else
-		strcpy (v, "On");
-
-	M_Print (24 + 18 * 8, video_item_y[5], v);
-
-	M_DrawCharacter (24 - 12, video_item_y[video_item], 12 + ((int)(realtime * 4) & 1));
-
-	y = video_item_y[VIDEO_ITEMS - 1] + 24;
-	sprintf (v, "Running: %dx%d, %d bit", w, h, VID_GetBpp ());
-	M_PrintWhite (48, y, v);
-
-	// 2026-11-07: a refused switch says why, in place of the help
-	if (vid_switch_error[0])
-	{
-		Video_PrintWrapped (24, y + 16, vid_switch_error);
-		return;
-	}
-
-	switch (video_item)
-	{
-		case 0:
-			M_Print (48, y + 16, "Enter lists the modes");
-			break;
-
-		case 1:
-			M_Print (48, y + 16, video_sync_help[m]);
-			M_Print (48, y + 24, "Enter or arrows: the next");
-			break;
-
-		case 2:
-			M_Print (48, y + 16, "Enter: 16 or 32 bit");
-
-			if (Video_SavedBpp () != VID_GetBpp ())
-				M_Print (48, y + 24, "From the next start");
-			break;
-
-		case 3:
-			M_Print (48, y + 16, f >= 0 ? video_filter_help[f] : "Set by gl_texturemode");
-			M_Print (48, y + 24, "Enter or arrows: the next");
-			break;
-
-		case 4:
-			if (Draw_MaxAnisotropy () < 2)
-			{
-				M_Print (48, y + 16, "This minigl.library has none");
-				break;
-			}
-
-			M_Print (48, y + 16, "Sharper floors and walls");
-			M_Print (48, y + 24, "seen at a slant");
-
-			/* MEASURED 2026-11-25 (RadeonGL GLFilt 0.4, a slanted floor):
-			 * the R200 blends no mip levels under anisotropy */
-			if (Draw_Anisotropy () > 1 && f == 2)
-				M_Print (48, y + 32, "R200: Trilinear gets mip bands");
-
-			M_Print (48, y + 40, "Enter or arrows: the next");
-			break;
-
-		default:
-			M_Print (48, y + 16, "Frames a second, top right");
-			M_Print (48, y + 24, "Enter or arrows: on or off");
-			break;
-	}
-
-	M_Print (48, y + 56, "Esc goes back");
-}
-
-void M_Video_Key (int k)
-{
-	int	step, back;
-
-	step = 1;
-	back = (k == K_LEFTARROW);
-
-	switch (k)
-	{
-		case K_ESCAPE:
-			M_Menu_Options_f ();
-			break;
-
-		case K_UPARROW:
-			S_LocalSound ("misc/menu1.wav");
-			video_item = (video_item + VIDEO_ITEMS - 1) % VIDEO_ITEMS;
-			break;
-
-		case K_DOWNARROW:
-			S_LocalSound ("misc/menu1.wav");
-			video_item = (video_item + 1) % VIDEO_ITEMS;
-			break;
-
-		case K_LEFTARROW:
-		case K_RIGHTARROW:
-		case K_ENTER:
-			S_LocalSound (k == K_ENTER ? "misc/menu2.wav" : "misc/menu1.wav");
-
-			if (video_item == 0)
-			{
-				if (k == K_ENTER || k == K_RIGHTARROW)
-					M_Menu_VideoModes_f ();
-			}
-			else if (video_item == 1)
-			{
-				int	pos;
-
-				vid_switch_error[0] = 0;
-
-				if (back)
-					step = VIDEO_SYNCS - 1;	// one back of the five ways
-
-				for (pos = 0; pos < VIDEO_SYNCS - 1 && video_sync_order[pos] != VID_GetSyncMode (); pos++)
-					;
-				VID_SetSyncMode (video_sync_order[(pos + step) % VIDEO_SYNCS]);
-			}
-			else if (video_item == 2)
-				Cvar_SetValue ("vid_bpp", Video_SavedBpp () == 16 ? 32 : 16);
-			else if (video_item == 4)
-			{
-				if (Draw_MaxAnisotropy () >= 2)
-					Draw_SetAnisotropy (Video_NextAniso (back));
-			}
-			else if (video_item == 5)
-				Cvar_SetValue ("drawfps", Video_DrawFps () ? 0 : 1);
-			else
-			{
-				int	f;
-
-				f = Video_FilterIndex ();
-
-				if (f < 0)
-					f = 1;	// Custom: Bilinear, GLQuake's default
-				else
-					f = (f + (back ? VIDEO_FILTERS - 1 : 1)) % VIDEO_FILTERS;
-
-				Draw_SetTextureMode (video_filter_mode[f]);
-			}
-			break;
-	}
-}
-
-/* Video Options > Choose screenmode (the 1.2-1.4 Video Modes page): the
- * screen modes the library offers (VID_ListModes, 5:4 to 16:9), in columns
- * as software Quake's; the running one in white. Enter switches live
- * (VID_SwitchMode: the library opens the new screen and keeps the textures)
- * and saves the choice (vid_width, vid_height, vid_modeid) for the next
- * start. A library that cannot switch keeps the size and says so. */
-void M_Menu_VideoModes_f (void)
-{
-	int	w, h, i;
-
-	key_dest = key_menu;
-	m_state = m_videomodes;
-	m_entersound = true;
-	vid_switch_error[0] = 0;
-
-	video_nummodes = VID_ListModes (video_modes, VIDEO_MAXMODES);
-	VID_GetSize (&w, &h);
-	video_cursor = 0;
-
-	for (i = 0; i < video_nummodes; i++)
-	{
-		if (video_modes[i].width == w && video_modes[i].height == h)
-			video_cursor = i;
-	}
-}
-
-void M_VideoModes_Draw (void)
-{
-	qpic_t	*p;
-	char	v[40];
-	int	i, x, y, w, h, rows;
-
-	p = Draw_CachePic ("gfx/vidmodes.lmp");
-	M_DrawPic ((320 - p->width) / 2, 4, p);
-
-	VID_GetSize (&w, &h);
-	rows = Video_Rows ();
-
-	for (i = 0; i < video_nummodes; i++)
-	{
-		x = 24 + (i / rows) * 104;
-		y = 36 + (i % rows) * 8;
-		sprintf (v, "%dx%d", video_modes[i].width, video_modes[i].height);
-
-		if (video_modes[i].width == w && video_modes[i].height == h)
-			M_PrintWhite (x, y, v);
-		else
-			M_Print (x, y, v);
-
-		if (i == video_cursor)
-			M_DrawCharacter (x - 12, y, 12 + ((int)(realtime * 4) & 1));
-	}
-
-	y = 36 + rows * 8 + 8;
-	sprintf (v, "Running: %dx%d, %d bit", w, h, VID_GetBpp ());
-	M_PrintWhite (48, y, v);
-
-	if (vid_switch_error[0])
-	{
-		Video_PrintWrapped (24, y + 16, vid_switch_error);
-		return;
-	}
-
-	M_Print (48, y + 16, "Enter switches the mode");
-	M_Print (48, y + 24, "Esc goes back");
-}
-
-void M_VideoModes_Key (int k)
-{
-	char	v[24];
-	int	rows;
-
-	rows = Video_Rows ();
-
-	if (k == K_ESCAPE)
-	{
-		M_Menu_Video_f ();
-		return;
-	}
-
-	if (video_nummodes == 0)
-		return;
-
-	switch (k)
-	{
-		case K_UPARROW:
-			S_LocalSound ("misc/menu1.wav");
-			video_cursor = (video_cursor + video_nummodes - 1) % video_nummodes;
-			break;
-
-		case K_DOWNARROW:
-			S_LocalSound ("misc/menu1.wav");
-			video_cursor = (video_cursor + 1) % video_nummodes;
-			break;
-
-		case K_LEFTARROW:
-			S_LocalSound ("misc/menu1.wav");
-			video_cursor -= rows;
-
-			if (video_cursor < 0)
-				video_cursor += rows * VIDEO_COLS;
-
-			while (video_cursor >= video_nummodes)
-				video_cursor -= rows;
-			break;
-
-		case K_RIGHTARROW:
-			S_LocalSound ("misc/menu1.wav");
-			video_cursor += rows;
-
-			if (video_cursor >= video_nummodes)
-				video_cursor %= rows;
-			break;
-
-		case K_ENTER:
-			S_LocalSound ("misc/menu2.wav");
-			VID_SwitchMode (video_modes[video_cursor].width, video_modes[video_cursor].height);
-			sprintf (v, "%d", video_modes[video_cursor].width);
-			Cvar_Set ("vid_width", v);
-			sprintf (v, "%d", video_modes[video_cursor].height);
-			Cvar_Set ("vid_height", v);
-			sprintf (v, "%lu", video_modes[video_cursor].id);
-			Cvar_Set ("vid_modeid", v);
-			break;
-	}
-}
+/* VIDEO MENU: Options > Video Options and its Video Modes page are in
+ * videolate.c since 2026-11-30 (Supersampling joined them), a late module
+ * linked after everything else, so that the page can grow without moving
+ * the game's code; the pads that keep menu.o at its 1.7.1 size are at the
+ * end of this file. */
 
 //=============================================================================
 /* HELP MENU */
@@ -4678,3 +4200,33 @@ void M_Detail_Key (int k)
 			break; 
 	} 
 } 
+
+//=============================================================================
+/* 2026-11-30: the Video Options pages went to videolate.c (see VIDEO MENU
+ * above). Their variables stay here, in the room they left (videolate.h:
+ * the late module has none of its own), and the pads keep menu.o exactly
+ * at its 1.7.1 size -- code and constants, data, zeroed data -- so that
+ * nothing linked behind it moves: the sizes per processor, measured
+ * against the 1.7.1 objects (m68k-amigaos-size). The code pad sits last:
+ * the functions are aligned to 16 bytes (-falign-functions=16), so a pad
+ * before one moves the end in steps of 16 only. Zeroed explicitly: an
+ * uninitialised global would be a common symbol, placed behind everything. */
+videostate_t	video_state = {{{0}}};
+videodata_t	video_data = VIDEODATA_INIT;
+
+#if defined(__mc68060__)
+#define MENU_PAD_TEXT	2421
+#define MENU_PAD_DATA	76
+#define MENU_PAD_BSS	0
+#elif defined(__mc68040__)
+#define MENU_PAD_TEXT	2881
+#define MENU_PAD_DATA	76
+#define MENU_PAD_BSS	0
+#else
+#error "menu.c: no pad sizes for this processor -- measure them against its 1.7.1 menu.o"
+#endif
+const char	Menu_LayoutPad[MENU_PAD_TEXT] = {1};
+char		Menu_DataPad[MENU_PAD_DATA] = {1};
+#if MENU_PAD_BSS > 0
+char		Menu_BssPad[MENU_PAD_BSS] = {0};
+#endif

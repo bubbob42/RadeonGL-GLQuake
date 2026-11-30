@@ -23,7 +23,7 @@ and the 68040, with crash fixes, picture fixes and a faster renderer.
   when the game ends. It needs AmigaOS 3.2's ReAction classes; on 3.1 the
   start script `PlayQuake` does the job.
 - **Options > Video Options** (1.5; Texture filter since 1.6, Anisotropy
-  since 1.7, Frame rate since 1.7.1), six items:
+  since 1.7, Frame rate since 1.7.1, Supersampling coming), seven items:
   - **Choose screenmode** opens the list of the screen modes the library
     offers, switched live with Enter. A mode that does not open says why,
     for example "not enough memory for the back buffer".
@@ -63,6 +63,22 @@ and the 68040, with crash fixes, picture fixes and a faster renderer.
   - **Frame rate**, live: `Off` or `On`, the frames a second in the top
     right corner (the `drawfps` setting, saved). A `drawfps 2` from the
     console, which also prints the rate there, shows as `On + console`.
+  - **Supersampling**, live (the screen opens anew): `Off`, `2x` or `4x`.
+    RadeonGL 0.25 and later draw the picture at twice the height (2x) or
+    twice the width and height (4x) and the Radeon filters it down, every
+    pixel the mean of two or four: edges stop stepping, textures show
+    finer detail, at little cost (demo1 at 640 x 480 with 4x: 31.4 fps
+    against 31.5). The Radeon draws at most 2048 pixels a side, so 4x
+    fits screens up to 1024 x 1024 and 2x up to 1024 tall; a bigger mode
+    offers `Off` only, and the Video Modes page shows what the mode under
+    the cursor would get. Supersampling copies each frame, so Display
+    sync's three-buffer ways do not go with it: choosing it switches
+    Display sync to `vsync`, and while it is on Display sync offers `off`
+    and `vsync` only. Saved as `vid_supersample`; its default leaves
+    RadeonGL's own `RadeonGLSupersample` setting alone, which then shows
+    as `(RadeonGL)`. With RadeonGL 0.26 the page shows what the screen
+    really got, and why it is off when the card has no room; with 0.25 it
+    shows what the setting asks for.
 - **Options > Sound Options:** Paula or AHI and the rate, restarted live.
   **Mouse Look** and **Mouse Speed** (down to 0.5) on the Options page; the
   Mouse Look box shows a `+mlook` too.
@@ -199,6 +215,7 @@ New or changed against the Aminet release:
 | `drawfps 1` / `2` | the frame rate in the top right corner, counted over each second (saved; Video Options > Frame rate switches 0 and 1); 2 also prints it to the console |
 | `gl_texturemode <mode>` | the texture filter, any of GL's six (Video Options offers three; saved in config.cfg); without a mode it names the running one |
 | `gl_anisotropy 1` / `2` / `4` / `8` / `16` | anisotropic filtering: sharper floors and walls seen at a slant (Video Options > Anisotropy; 1 is off, the default; live; saved in config.cfg; needs a minigl.library with GL_EXT_texture_filter_anisotropic, RadeonGL 0.17 or later; the R200 blends no mip levels under anisotropy, so with Trilinear the mip bands come back. Speed: with RadeonGL 0.20 under 1 % even at 1920 x 1080, 16x no more than 8x; with 0.19 about 3 % (the library's route, not the card)) |
+| `vid_supersample -1` / `0` / `2` / `4` | Video Options > Supersampling: -1 leaves RadeonGL's own `RadeonGLSupersample` alone (the default), 0 off, 2 twice as tall (RadeonGL's `1x2`), 4 twice as wide and tall (`2x2`); set before the screen opens, so from the console it applies from the next start or the next switch (saved; RadeonGL 0.25 and later) |
 | `sbar_onerow 1` / `0` | at Screen size one step below the largest (`viewsize 110`), the weapons and ammo row beside the status row in one row, where the screen's 2D is at least 640 wide (640 x 480 and up, 1280 x 720, 1920 x 1080); in deathmatch the small scoreboard to their right when there is room; 0 is the stock 110: the status row alone (1 is the default; saved) |
 | `menu_video` | opens the Video Modes page (for a key binding) |
 | `-playbench N` | plays E1M1 from `id1/playbench.txt` (frame, command lines) with a fixed frame time, times N frames, prints the speed and a checksum of the game, and quits (with `+host_framerate 0.03 +map e1m1`) |

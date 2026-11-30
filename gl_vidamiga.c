@@ -197,7 +197,7 @@ cvar_t	vid_bufmode = {"vid_bufmode", "0", true};	// kept for old config.cfg file
  * before the pan has taken effect, under investigation). */
 cvar_t	vid_flipmode = {"vid_flipmode", "0", true};
 
-void VID_RegisterCvars (void)
+void VID_RegisterCvarsBase (void)	// 2026-11-30: videolate.c VID_RegisterCvars runs it
 {
 	Cvar_RegisterVariable (&vid_width);
 	Cvar_RegisterVariable (&vid_height);
@@ -1244,7 +1244,7 @@ static qboolean firstinit = true;
  * useful since mglv3d_debug.log accumulates across multiple test runs. */
 int g_mglv3d_glquake_build_version = MGLV3D_GLQUAKE_BUILD_VERSION;
 
-void VID_Init(unsigned char *palette)
+void VID_InitBase (unsigned char *palette)	// 2026-11-30: videolate.c VID_Init runs it
 {
 	int	i;
 	char	gldir[MAX_OSPATH];
