@@ -20,6 +20,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 // r_surf.c: surface-related refresh code
 
 #include "quakedef.h"
+#include "lightroom.h"
 
 #include <mgl/mglmacros.h>
 
@@ -118,7 +119,13 @@ static	int	  allocated[MAX_LIGHTMAPS][BLOCK_WIDTH];
 
 // the lightmap texture data needs to be kept in
 // main memory so texsubimage can update properly
-byte	lightmaps[4*MAX_LIGHTMAPS*BLOCK_WIDTH*BLOCK_HEIGHT];
+/* 2026-12-01: allocated at the first level load for this run's format
+ * (lightlate.c), not 8 MB of BSS (lightroom.h). Zero-initialised: in this
+ * object's BSS, not a common symbol. */
+struct LightmapRoom lightmap_room = { NULL, 0 };
+#define lightmaps (lightmap_room.data)
+typedef char lightroom_fits[(MAX_LIGHTMAPS == LIGHTROOM_MAPS && BLOCK_WIDTH == LIGHTROOM_BLOCK
+			     && BLOCK_HEIGHT == LIGHTROOM_BLOCK) ? 1 : -1];
 
 // For gl_texsort 0
 static	msurface_t  *skychain = NULL;
@@ -1144,6 +1151,14 @@ void R_DrawSequentialPoly (msurface_t *s)
 	}
 }
 
+
+/* 2026-12-01: the lightmaps behind a pointer (lightroom.h) changed
+ * R_DrawSequentialPoly's code: on the 68040 it came out 16 bytes shorter,
+ * and this keeps everything behind it in place (the functions are aligned to
+ * 16 bytes; a constant here goes between the two functions) */
+#if defined(__mc68040__)
+const char rsurf_room1[16] = { 0 };
+#endif
 
 /*
 ================
@@ -3773,10 +3788,12 @@ with all the surfaces from all brush models
 ==================
 */
 
-void GL_BuildLightmaps (void) // only used at level change - cowcat 2019
+/* 2026-12-01: the body of lightlate.c's GL_BuildLightmaps, which allocates the lightmaps first */
+void GL_BuildLightmapsBase (void) // only used at level change - cowcat 2019
 {
 	int	i, j;
 	model_t *m;
+	byte	*lm;	// 2026-12-01: the array's address once (a pointer now: lightroom.h)
 	//extern qboolean lmf_isset;	//set in gl_vidamiga.c // ???
   
 	memset (allocated, 0, sizeof(allocated));
@@ -3884,6 +3901,8 @@ void GL_BuildLightmaps (void) // only used at level change - cowcat 2019
 	// upload all lightmaps that were filled
 	//
 
+	lm = lightmaps;
+
 	for (i=0 ; i<MAX_LIGHTMAPS ; i++)
 	{
 		if (!allocated[i][0])
@@ -3900,13 +3919,20 @@ void GL_BuildLightmaps (void) // only used at level change - cowcat 2019
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 		glTexImage2D (GL_TEXTURE_2D, 0, gl_lightmap_format, BLOCK_WIDTH, BLOCK_HEIGHT, 0, 
-			gl_lightmap_format, GL_UNSIGNED_BYTE, lightmaps+(i*BLOCK_WIDTH*BLOCK_HEIGHT*lightmap_bytes));
+			gl_lightmap_format, GL_UNSIGNED_BYTE, lm+(i*BLOCK_WIDTH*BLOCK_HEIGHT*lightmap_bytes));
 	}
 
 	if (gl_mtexable)
 		glActiveTextureARB(GL_TEXTURE0_ARB);
 
 	R_BuildWorldVertexArray (cl.worldmodel);
-	R_ClearLightPointCache ();	// gl_rlight.c (2026-11-06)
+	/* 2026-12-01: R_ClearLightPointCache follows in lightlate.c's
+	 * GL_BuildLightmaps (this function kept its size) */
 }
+
+/* 2026-12-01: GL_BuildLightmapsBase came out shorter (the call above moved
+ * to lightlate.c to undo the pointer's 2 bytes, and the alignment rounds by
+ * 16): this keeps what follows in place */
+const char rsurf_room2[16] = { 0 };
+
 
