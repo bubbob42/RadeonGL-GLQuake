@@ -23,7 +23,8 @@ and the 68040, with crash fixes, picture fixes and a faster renderer.
   when the game ends. It needs AmigaOS 3.2's ReAction classes; on 3.1 the
   start script `PlayQuake` does the job.
 - **Options > Video Options** (1.5; Texture filter since 1.6, Anisotropy
-  since 1.7, Frame rate since 1.7.1, Supersampling coming), seven items:
+  since 1.7, Frame rate since 1.7.1, Supersampling since 1.7.2), seven
+  items:
   - **Choose screenmode** opens the list of the screen modes the library
     offers, switched live with Enter. A mode that does not open says why,
     for example "not enough memory for the back buffer".
@@ -93,6 +94,12 @@ and the 68040, with crash fixes, picture fixes and a faster renderer.
   with an older RadeonGL big maps lose textures. Off by default; it costs
   up to 0.7 % (demo1 at 1920 x 1080).
 - **Frame rate** (1.7): `drawfps 1` shows it in the top right corner.
+- **The HUD in one row** (1.7.2): at Screen size one step below the
+  largest (`viewsize 110`), where the screen's 2D is at least 640 wide
+  (640 x 480 and up), the weapons and ammo row sits beside the status row
+  instead of above it -- more of the picture, the same information; in
+  deathmatch the small scoreboard joins them where there is room
+  (`sbar_onerow 0`: the stock status row alone).
 - Menus, console and status bar are scaled by whole steps at high
   resolutions, so the 8-pixel font stays sharp and readable.
 - The Amiga key, the mouse wheel and Amiga-V (paste into the console) work.
@@ -322,6 +329,14 @@ Quake icons from Mason's art in `package/art/`.
 
 ## History
 
+- **1.7.2** (1.12.2026): Supersampling under Video Options (Off, 2x, 4x,
+  live, saved as `vid_supersample`): RadeonGL 0.25 and later draw the
+  picture at twice the size and the Radeon filters it down -- smooth
+  edges at little cost; Display sync's three-buffer ways step aside while
+  it is on; with RadeonGL 0.26 the page shows what the screen got, or
+  why it is off. The HUD in one row at `viewsize 110` where the 2D is at
+  least 640 wide (`sbar_onerow`). Speed as 1.7.1: the new code is linked
+  behind the game's, which keeps its place.
 - **1.7.1** (25.11.2026): Frame rate under Video Options: the frame
   counter in the top right corner switched on and off from the menu
   (live, saved as `drawfps`).
