@@ -2,14 +2,14 @@ Short:        GLQuake for R200 Radeons on 68k
 Uploader:     marcus.gerards@googlemail.com (Marcus Gerards)
 Author:       id Software, D. Boon, S. Haeuser, Cowcat, M. Gerards et al.
 Type:         game/shoot
-Version:      1.7.2
+Version:      1.8
 Architecture: m68k-amigaos >= 3.1
 Distribution: Aminet
 Replaces:     game/shoot/GLQuakeR200.lha
 Requires:     R200 Radeon, driver/video/RadeonGL.lha, 68040+ FPU, Quake data
 Kurz:         GLQuake fuer R200-Radeons am 68k
 
-GLQuake for R200 68k  --  RadeonGL edition 1.7.2  --  1.12.2026
+GLQuake for R200 68k  --  RadeonGL edition 1.8  --  1.12.2026
 
 
 WHAT IT IS
@@ -163,7 +163,7 @@ id Software. The game data is not included.
 
 HISTORY
 
-1.7.2 (1.12.2026)
+1.8 (1.12.2026)
   - Video Options: Supersampling (Off, 2x, 4x; RadeonGL 0.25, what the
     screen got shown with 0.26)
   - the HUD in one row at viewsize 110 where the 2D is 640 wide

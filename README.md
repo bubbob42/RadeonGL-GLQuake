@@ -23,7 +23,7 @@ and the 68040, with crash fixes, picture fixes and a faster renderer.
   when the game ends. It needs AmigaOS 3.2's ReAction classes; on 3.1 the
   start script `PlayQuake` does the job.
 - **Options > Video Options** (1.5; Texture filter since 1.6, Anisotropy
-  since 1.7, Frame rate since 1.7.1, Supersampling since 1.7.2), seven
+  since 1.7, Frame rate since 1.7.1, Supersampling since 1.8), seven
   items:
   - **Choose screenmode** opens the list of the screen modes the library
     offers, switched live with Enter. A mode that does not open says why,
@@ -94,7 +94,7 @@ and the 68040, with crash fixes, picture fixes and a faster renderer.
   with an older RadeonGL big maps lose textures. Off by default; it costs
   up to 0.7 % (demo1 at 1920 x 1080).
 - **Frame rate** (1.7): `drawfps 1` shows it in the top right corner.
-- **The HUD in one row** (1.7.2): at Screen size one step below the
+- **The HUD in one row** (1.8): at Screen size one step below the
   largest (`viewsize 110`), where the screen's 2D is at least 640 wide
   (640 x 480 and up), the weapons and ammo row sits beside the status row
   instead of above it -- more of the picture, the same information; in
@@ -329,7 +329,7 @@ Quake icons from Mason's art in `package/art/`.
 
 ## History
 
-- **1.7.2** (1.12.2026): Supersampling under Video Options (Off, 2x, 4x,
+- **1.8** (1.12.2026): Supersampling under Video Options (Off, 2x, 4x,
   live, saved as `vid_supersample`): RadeonGL 0.25 and later draw the
   picture at twice the size and the Radeon filters it down -- smooth
   edges at little cost; Display sync's three-buffer ways step aside while

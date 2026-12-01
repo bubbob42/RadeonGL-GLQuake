@@ -639,7 +639,12 @@ static int __attribute__((noinline)) QuakeOnBigStack (void)
 #define RGLQ_CPU	"68020+"
 #endif
 
-const char rglq_verstag[] = "$VER: GLQuake " RGLQ_VERSION " (" RGLQ_DATE ") RadeonGL edition, for minigl.library 29.1, " RGLQ_CPU;
+/* 2026-12-01: the array keeps the size it had with a five-character version
+ * ("1.7.2"), whatever RGLQ_VERSION reads, so that sys_amiga.o keeps its
+ * size and nothing linked behind it moves (with "1.8" the 68040 build's
+ * object was 16 bytes shorter). A longer version needs a new size here. */
+#define RGLQ_VERSTAG_TEXT(v)	"$VER: GLQuake " v " (" RGLQ_DATE ") RadeonGL edition, for minigl.library 29.1, " RGLQ_CPU
+const char rglq_verstag[sizeof (RGLQ_VERSTAG_TEXT ("1.7.2"))] = RGLQ_VERSTAG_TEXT (RGLQ_VERSION);
 
 static int Q_CpuOk (int argc, char *argv[])
 {
