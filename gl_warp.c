@@ -20,6 +20,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 // gl_warp.c -- sky and water polygons
 
 #include "quakedef.h"
+#include "r_facecull.h"
 
 #include <mgl/mglmacros.h>
 
@@ -232,6 +233,8 @@ Does a water warp on the pre-fragmented glpoly_t chain
 #if 1
 
 extern qboolean alphapass;
+extern int r_facecull_water;	// gl_rsurf.c
+extern facecull_t r_facecull;
 
 void EmitWaterPolys (msurface_t *fa)
 {
@@ -242,6 +245,11 @@ void EmitWaterPolys (msurface_t *fa)
 
 	for (p=fa->polys ; p ; p=p->next)
 	{
+		// a fragment wholly behind a side plane of the view draws nothing (r_facecull.h); the warp
+		// moves the texture coordinates only, never a position
+		if (r_facecull_water && R_FaceCullVerts (&r_facecull, p->verts[0], p->numverts, VERTEXSIZE))
+			continue;
+
 		//glBegin(GL_POLYGON);
 
 		for (i=0, v=p->verts[0] ; i<p->numverts ; i++, v+=VERTEXSIZE)

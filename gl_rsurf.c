@@ -20,6 +20,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 // r_surf.c: surface-related refresh code
 
 #include "quakedef.h"
+#include "r_facecull.h"
 #include "lightroom.h"
 
 #include <mgl/mglmacros.h>
@@ -1837,6 +1838,8 @@ R_DrawWaterSurfaces
 */
 
 qboolean alphapass; // this is for EmitWaterPolys/gl_warp.c - Cowcat 2017
+int r_facecull_water;	// EmitWaterPolys: the polygons are the world's (R_DrawWaterSurfaces), test them against r_facecull
+extern facecull_t r_facecull;	// below
 
 void R_DrawWaterSurfaces (void)
 {
@@ -1893,7 +1896,9 @@ void R_DrawWaterSurfaces (void)
 					break;
 				}
 				GL_Bind(s->texinfo->texture->gl_texturenum); // texture repeated, but few use no texsort - Cowcat 2019
+				r_facecull_water = r_facecull.active;
 				EmitWaterPolys (s);
+				r_facecull_water = 0;
 			}
 		}
     
@@ -1954,7 +1959,9 @@ void R_DrawWaterSurfaces (void)
 
 			for ( ; s ; s=s->texturechain)
 			{
+				r_facecull_water = r_facecull.active;
 				EmitWaterPolys (s);
+				r_facecull_water = 0;
 			}
 
 			t->texturechain = NULL;
@@ -2946,6 +2953,13 @@ R_RecursiveWorldNode
 static int	wbops[4][6];	// per frustum plane: the far corner's 3, the near corner's 3
 static int	wbops_off = -1;
 
+/* 2026-12-01 (midwan, RadeonGL-GLQuake issue #2): r_facebox is the bounds (mins[3] maxs[3]) of every world surface's polygon, from
+ * R_NewSurfVis; sky, water and surfaces without a polygon get the whole space. -nofacecull. */
+facecull_t	r_facecull;
+static float	*r_facebox;
+static int	facecull_off = -1;
+extern qboolean	stereoview;	// gl_rmain.c
+
 static void R_SetupWorldBops (void)
 {
 	int	i, k, neg;
@@ -2964,6 +2978,23 @@ static void R_SetupWorldBops (void)
 			wbops[i][3 + k] = neg ? 3 + k : k;	// near: the other one
 		}
 	}
+
+	// face and water-fragment rejection (r_facecull.h): the walk's frustum, tilted out a few pixels
+	if (facecull_off < 0)
+		facecull_off = COM_CheckParm ("-nofacecull") ? 1 : 0;
+
+	r_facecull.active = 0;
+
+	if (!facecull_off && r_facebox && !mirror && !stereoview &&
+		!gl_wireonly.value && !gl_showpolys.value && !gl_wireframe.value)
+	{
+		float	normals[4][3];
+
+		for (i=0 ; i<4 ; i++)
+			VectorCopy (frustum[i].normal, normals[i]);
+
+		R_FaceCullSetup (&r_facecull, normals, vpn, r_origin, r_refdef.vrect.width * 0.5f, r_refdef.vrect.height * 0.5f);
+	}
 }
 
 /* RadeonGL, 2026-11-07: the world's surfaces' visframe in a dense array
@@ -2975,10 +3006,69 @@ static void R_SetupWorldBops (void)
 int		*r_surfvis;	// numsurfaces of the world, NULL: surf->visframe
 static msurface_t *r_surfbase;	// the world's surfaces, r_surfvis' index 0
 
+static void R_NewFaceBoxes (void)
+{
+	int		i, k, n = cl.worldmodel->numsurfaces;
+	msurface_t	*s;
+	glpoly_t	*p;
+	float		*b;
+
+	r_facebox = NULL;
+
+	if (n <= 0)
+		return;
+
+	r_facebox = (float *) Hunk_AllocName (n * 6 * sizeof (float), "facebox");
+
+	for (i=0, s=cl.worldmodel->surfaces ; i<n ; i++, s++)
+	{
+		b = r_facebox + i * 6;
+		for (k=0 ; k<3 ; k++)
+		{
+			b[k] = -1e30f;
+			b[3 + k] = 1e30f;
+		}
+
+		if ((s->flags & (SURF_DRAWSKY|SURF_DRAWTURB)) || !s->polys)
+			continue;
+
+		for (k=0 ; k<3 ; k++)
+		{
+			b[k] = 1e30f;
+			b[3 + k] = -1e30f;
+		}
+
+		for (p = s->polys ; p ; p = p->next)
+		{
+			int	j;
+
+			for (j=0 ; j<p->numverts ; j++)
+				for (k=0 ; k<3 ; k++)
+				{
+					if (p->verts[j][k] < b[k])
+						b[k] = p->verts[j][k];
+
+					if (p->verts[j][k] > b[3 + k])
+						b[3 + k] = p->verts[j][k];
+				}
+		}
+
+		if (b[0] > b[3])	// no vertices
+			for (k=0 ; k<3 ; k++)
+			{
+				b[k] = -1e30f;
+				b[3 + k] = 1e30f;
+			}
+	}
+}
+
+
 void R_NewSurfVis (void)
 {
 	r_surfvis = NULL;
 	r_surfbase = cl.worldmodel->surfaces;
+
+	R_NewFaceBoxes ();
 
 	if (COM_CheckParm ("-nosurfvis") || cl.worldmodel->numsurfaces <= 0)
 		return;
@@ -2989,7 +3079,7 @@ void R_NewSurfVis (void)
 /* the surfaces of a decision node the walk reached, dot = the eye's side of
  * its plane (2026-11-06: out of R_RecursiveWorldNode, unchanged, for the
  * walk below) */
-static void R_WorldNodeSurfaces (mnode_t *node, double dot)
+static void R_WorldNodeSurfaces (mnode_t *node, double dot, int clipflags)
 {
 	int		c, side = 0;
 	msurface_t	*surf;
@@ -3019,7 +3109,14 @@ static void R_WorldNodeSurfaces (mnode_t *node, double dot)
 
 			if( !(surf->flags & (r_dowarp ? SURF_UNDERWATER : 0)) && ( (dot < 0) ^ !!(surf->flags & SURF_PLANEBACK)) )
 				continue;   // wrong side
-			
+
+			// wholly behind a side plane of the view: no pixel (r_facecull.h). clipflags: the
+			// planes the node box does not already lie inside, the node holds its own surfaces.
+			// Sky and water have no box; underwater surfaces are warped, moved on screen.
+			if (clipflags && r_facecull.active && !(surf->flags & (r_dowarp ? SURF_UNDERWATER : 0)) &&
+				R_FaceCullBox (&r_facecull, r_facebox + k * 6, clipflags))
+				continue;
+
 			/*
 			if(wireframe)
 			{
@@ -3163,7 +3260,7 @@ loc0:
 
 	// draw stuff
 	if (node->numsurfaces)
-		R_WorldNodeSurfaces (node, dot);
+		R_WorldNodeSurfaces (node, dot, clipflags);
 
 	// recurse down the back side
 
@@ -3229,7 +3326,7 @@ static void R_WalkWorld (mnode_t *root, int rootflags)
 			dot = e->dot;
 
 			if (node->numsurfaces)
-				R_WorldNodeSurfaces (node, dot);
+				R_WorldNodeSurfaces (node, dot, clipflags);
 
 			// the back side (the recursive walk's loop: checked on entry)
 			walkstack[sp].node = node->children[dot >= 0 ? 1 : 0];
