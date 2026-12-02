@@ -68,8 +68,8 @@ and the 68040, with crash fixes, picture fixes and a faster renderer.
     RadeonGL 0.25 and later draw the picture at twice the height (2x) or
     twice the width and height (4x) and the Radeon filters it down, every
     pixel the mean of two or four: edges stop stepping, textures show
-    finer detail, at little cost (demo1 at 640 x 480 with 4x: 31.4 fps
-    against 31.5). The Radeon draws at most 2048 pixels a side, so 4x
+    finer detail, at little cost (demo1 at 640 x 480 with 4x: 33.4 fps
+    against 33.7; at 1280 x 720 with 2x: 32.2 against 34.1). The Radeon draws at most 2048 pixels a side, so 4x
     fits screens up to 1024 x 1024 and 2x up to 1024 tall; a bigger mode
     offers `Off` only, and the Video Modes page shows what the mode under
     the cursor would get. Supersampling copies each frame, so Display
