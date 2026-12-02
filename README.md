@@ -235,6 +235,7 @@ New or changed against the Aminet release:
 | `-worldva`, `-worldvafull` | the static world array without RadeonGL's extension (slower; for tests) |
 | `-worldvacheck` | compares every drawn world polygon with its source (tests) |
 | `-nostringn`, `-noinlinebops`, `-recursivewalk` | the old ways of text, frustum test and world walk (comparisons) |
+| `-nofacecull` | no face cull: world faces and water fragments wholly off the view's sides are queued and drawn as before (a comparison; the cull is about 7 % faster in demo1 with the same picture) |
 
 ## Speed
 
@@ -394,6 +395,8 @@ decisions. Every change was measured and tested on real hardware.
 - **Martin "Mason" Merz:** the Quake icons (the Quake drawer and
   QuakeLauncher), the Install icon (AmigaOS 3.2's installer icon) and the
   ReadMe and COPYING icons (3.2's text icon), used with his permission.
+- **Dimitris "midwan" Panokostas:** the face cull (world faces and water
+  fragments off the view's sides are not drawn), from his ZZ9000 AAR port.
 - **Marcus Gerards:** this RadeonGL edition.
 
 ## Licence
