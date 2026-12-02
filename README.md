@@ -100,6 +100,13 @@ and the 68040, with crash fixes, picture fixes and a faster renderer.
   instead of above it -- more of the picture, the same information; in
   deathmatch the small scoreboard joins them where there is room
   (`sbar_onerow 0`: the stock status row alone).
+- **The face cull** (1.9, by Dimitris "midwan" Panokostas): world faces
+  and water fragments wholly off the view's sides are no longer queued
+  and drawn -- demo1 takes 7.3% less time, with the same picture
+  (`-nofacecull` draws them as before, for comparison).
+- **Less memory at the start** (1.9): the lightmaps are allocated for the
+  format the run uses, not for the largest; the program's own block
+  shrank from 15 to 6.7 MB.
 - Menus, console and status bar are scaled by whole steps at high
   resolutions, so the 8-pixel font stays sharp and readable.
 - The Amiga key, the mouse wheel and Amiga-V (paste into the console) work.
@@ -243,21 +250,28 @@ GLQuake's `timedemo`, all frames, no sound, on an A4000D: 68060 at 50 MHz
 (CyberStorm MK II), Mediator, Radeon 9200, AmigaOS 3.2, Picasso96 3.6,
 RadeonGL with its command check off (`RadeonGLCheck=0`). Frames a second:
 
-| Demo | Screen | Aminet source (68060 build), RadeonGL 0.6 | 1.1, RadeonGL 0.7 | 1.2, RadeonGL 0.8 | 1.3, RadeonGL 0.11 | **1.5, RadeonGL 0.14** | 1.5 against the source |
-|---|---|---:|---:|---:|---:|---:|---:|
-| demo1 | 320 x 240 | 24.4 | 29.4 | 33.5 | 33.0 | **32.5** | +33% |
-| demo1 | 640 x 480 | 23.7 | 28.7 | 32.5 | 32.2 | **31.8** | +34% |
-| demo1 | 1280 x 720 | 23.3 | 28.0 | 32.9 | 31.1 | **32.0** | +37% |
-| demo2 | 320 x 240 | 21.7 | 28.9 | 30.6 | 29.6 | **29.1** | +34% |
-| demo2 | 1280 x 720 | 17.9 | 23.5 | 26.0 | 28.4 | **28.5** | +59% |
-| demo3 | 320 x 240 | 21.4 | 25.6 | 28.9 | 28.6 | **28.0** | +31% |
-| demo3 | 1280 x 720 | 19.9 | 24.0 | 27.5 | 25.4 | **26.9** | +35% |
+| Demo | Screen | Aminet source (68060 build), RadeonGL 0.6 | 1.1, RadeonGL 0.7 | 1.2, RadeonGL 0.8 | 1.3, RadeonGL 0.11 | 1.5, RadeonGL 0.14 | **1.9, RadeonGL 0.28** | 1.9 against the source |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| demo1 | 320 x 240 | 24.4 | 29.4 | 33.5 | 33.0 | 32.5 | **34.8** | +43% |
+| demo1 | 640 x 480 | 23.7 | 28.7 | 32.5 | 32.2 | 31.8 | **33.8** | +43% |
+| demo1 | 1280 x 720 | 23.3 | 28.0 | 32.9 | 31.1 | 32.0 | **34.2** | +47% |
+| demo2 | 320 x 240 | 21.7 | 28.9 | 30.6 | 29.6 | 29.1 | **29.8** | +37% |
+| demo2 | 1280 x 720 | 17.9 | 23.5 | 26.0 | 28.4 | 28.5 | **29.1** | +63% |
+| demo3 | 320 x 240 | 21.4 | 25.6 | 28.9 | 28.6 | 28.0 | **29.3** | +37% |
+| demo3 | 1280 x 720 | 19.9 | 24.0 | 27.5 | 25.4 | 26.9 | **28.0** | +41% |
 
 Each column was measured on its own day with the RadeonGL of its time;
 the 1.3 column on 9 November 2026 after a fresh boot, the 1.5 column on
 14 November 2026 (the release build, two buffers, vertical sync off, no
-fresh boot), each figure the mean of three runs at different load
-addresses.
+fresh boot), the 1.9 column on 2 December 2026 after a fresh boot (the
+release builds, two buffers, vertical sync off), each figure the mean of
+three runs at different load addresses. Most of 1.9's gain in demo1 is the
+face cull (by Dimitris "midwan" Panokostas): world faces wholly off the
+view's sides are no longer drawn, which took 7.3% off demo1's time in an
+interleaved A/B on one day (`-nofacecull` turns it off for comparison).
+1.9 is built with GCC 6.5 corrected for two code-generation faults; built
+with the old and with the corrected compiler, it ran demo1 in exactly the
+same time (27.92 seconds, six load addresses taken in turn).
 
 **Display sync in 1.5** (demo1, RadeonGL 0.14, the same session):
 
@@ -265,8 +279,9 @@ addresses.
 |---|---:|---:|
 | off (tears) | 32.0 | 28.6 |
 | ScrollVPort | 31.9 | 30.8 |
-| **vsync** (the default since 1.5.1) | **29.8** | **22.7** | Columns from different days
-compare only roughly: the machine itself varies by a few per cent from
+| **vsync** (the default since 1.5.1) | **29.8** | **22.7** |
+
+Columns from different days compare only roughly: the machine itself varies by a few per cent from
 one session to the next (RadeonGL 0.8 ran demo1 at 1280 x 720 at 32.9 fps
 on 7 November and at 30.8 on 9 November). GLQuake also runs about 1.5%
 slower on RadeonGL 0.11 than on 0.8 (interleaved on 9 November: demo1
@@ -330,6 +345,13 @@ Quake icons from Mason's art in `package/art/`.
 
 ## History
 
+- **1.9** (2.12.2026): faster -- the face cull by Dimitris "midwan"
+  Panokostas leaves out world faces and water fragments wholly off the
+  view's sides (demo1 7.3% less time, the same picture; `-nofacecull`
+  for comparison). The lightmaps are allocated for the run's format: 8 MB
+  less memory at the start. Built with GCC 6.5 corrected for two
+  code-generation faults (the same speed). On the test machine with
+  RadeonGL 0.28: demo1 34.8 fps at 320 x 240, 34.2 at 1280 x 720.
 - **1.8** (1.12.2026): Supersampling under Video Options (Off, 2x, 4x,
   live, saved as `vid_supersample`): RadeonGL 0.25 and later draw the
   picture at twice the size and the Radeon filters it down -- smooth

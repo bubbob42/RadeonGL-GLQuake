@@ -2,14 +2,14 @@ Short:        GLQuake for R200 Radeons on 68k
 Uploader:     marcus.gerards@googlemail.com (Marcus Gerards)
 Author:       id Software, D. Boon, S. Haeuser, Cowcat, M. Gerards et al.
 Type:         game/shoot
-Version:      1.8
+Version:      1.9
 Architecture: m68k-amigaos >= 3.1
 Distribution: Aminet
 Replaces:     game/shoot/GLQuakeR200.lha
 Requires:     R200 Radeon, driver/video/RadeonGL.lha, 68040+ FPU, Quake data
 Kurz:         GLQuake fuer R200-Radeons am 68k
 
-GLQuake for R200 68k  --  RadeonGL edition 1.8  --  1.12.2026
+GLQuake for R200 68k  --  RadeonGL edition 1.9  --  2.12.2026
 
 
 WHAT IT IS
@@ -87,30 +87,38 @@ Speed:
     into mathieeedoubtrans.library: demo2 +17%
   - real play about 15% faster (exact caches for the server's map
     queries, a compact map tree)
+  - the face cull (1.9, by Dimitris "midwan" Panokostas): world faces and
+    water fragments wholly off the view's sides are not drawn; demo1
+    7.3% faster, the same picture (-nofacecull for comparison)
+  - lightmaps allocated for the run's format: 8 MB less memory at the
+    start (1.9)
 
 SPEED
 
 GLQuake's timedemo (all frames, no sound) on an A4000D: 68060/50
 (CyberStorm MK II), Mediator, Radeon 9200, AmigaOS 3.2, Picasso96 3.6,
-RadeonGL 0.14 with its command check off, two buffers without vertical
-sync. Frames a second, each 1.5 figure the mean of three runs:
+RadeonGL 0.28 with its command check off, two buffers without vertical
+sync. Frames a second, each 1.9 figure the mean of three runs at
+different load addresses (2 December 2026, after a fresh boot):
 
-    Demo   Screen       before     1.5
-    demo1  320 x 240      24.4    32.5   (+33%)
-    demo1  640 x 480      23.7    31.8   (+34%)
-    demo1  1280 x 720     23.3    32.0   (+37%)
-    demo2  320 x 240      21.7    29.1   (+34%)
-    demo2  1280 x 720     17.9    28.5   (+59%)
-    demo3  320 x 240      21.4    28.0   (+31%)
-    demo3  1280 x 720     19.9    26.9   (+35%)
+    Demo   Screen       before     1.9
+    demo1  320 x 240      24.4    34.8   (+43%)
+    demo1  640 x 480      23.7    33.8   (+43%)
+    demo1  1280 x 720     23.3    34.2   (+47%)
+    demo2  320 x 240      21.7    29.8   (+37%)
+    demo2  1280 x 720     17.9    29.1   (+63%)
+    demo3  320 x 240      21.4    29.3   (+37%)
+    demo3  1280 x 720     19.9    28.0   (+41%)
 
 "Before": the Aminet source already built for the 68060 and with the
 sound interrupt fixed, on RadeonGL 0.6, measured on another day (the
-machine varies by a few per cent from one session to the next). Real play
-(with the server, which a timedemo skips) gained about 15% more. The
-68060 sets the pace, not the Radeon.
+machine varies by a few per cent from one session to the next). Most of
+1.9's gain over 1.8 in demo1 is the face cull by Dimitris "midwan"
+Panokostas (7.3% less time in an A/B on one day). Real play (with the
+server, which a timedemo skips) gained about 15% more. The 68060 sets the
+pace, not the Radeon.
 
-Display sync, demo1, the same session:
+Display sync in 1.5, demo1, RadeonGL 0.14 (14 November 2026):
 
     Display sync               1280 x 720   1920 x 1080 (50 Hz)
     off (tears)                   32.0          28.6
