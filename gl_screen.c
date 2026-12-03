@@ -1091,7 +1091,9 @@ void SCR_UpdateScreen (void)
 	if (block_drawing)
 		return;
 
-	#ifndef AMIGAOS
+	#if defined(QUAKE_AAR)
+	/* The AAR video backend owns the present mode and buffer count. */
+	#elif !defined(AMIGAOS)
 	vid.numpages = 2 + gl_triplebuffer.value;
 	#else
 	vid.numpages = numb;

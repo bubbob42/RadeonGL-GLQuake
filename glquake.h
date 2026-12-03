@@ -27,7 +27,11 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <windows.h>
 #endif
 
+#ifdef QUAKE_AAR
+#include "aar/gl_aar.h"
+#else
 #include <mgl/gl.h>
+#endif
 //#include <GL/glu.h>
 
 void GL_BeginRendering (int *x, int *y, int *width, int *height);
@@ -290,6 +294,9 @@ extern void EmitBothSkyLayers (msurface_t *fa);
 extern void EmitWaterPolys (msurface_t *fa);
 extern void EmitSkyPolys (msurface_t *fa);
 extern void R_DrawSkyChain (msurface_t *s);
+#ifdef QUAKE_AAR
+extern void R_LoadSkys (void);
+#endif
 
 //
 // gl_draw.c

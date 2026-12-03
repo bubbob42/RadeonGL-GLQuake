@@ -186,7 +186,9 @@ CL_SignonReply
 An svc_signonnum has been received, perform a client side setup
 =====================
 */
+#ifndef QUAKE_AAR
 void RGL_ProfStart (void);	/* RadeonGL: sys_amiga.c, QuakeProfile */
+#endif
 
 /* RadeonGL, 2026-11-07: -playbench N, a played map as a benchmark. From
  * the map's start (signon 4) N host frames are timed; then the speed and a
@@ -390,7 +392,9 @@ void CL_SignonReply (void)
 			 * starts it in cl_demo.c) */
 			if (!cls.demoplayback)
 			{
+#ifndef QUAKE_AAR
 				RGL_ProfStart ();
+#endif
 				CL_PlayBenchStart ();
 			}
 			break;
@@ -1032,7 +1036,7 @@ void CL_Init (void)
 	// register our commands
 	//
 
-#ifndef AMIGAOS
+#if !defined(AMIGAOS) && !defined(QUAKE_AAR)
 	Cvar_RegisterVariable (&cl_name);
 	Cvar_RegisterVariable (&cl_color);
 	Cvar_RegisterVariable (&cl_upspeed);
@@ -1047,7 +1051,7 @@ void CL_Init (void)
 	Cvar_RegisterVariable (&cl_shownet);
 	Cvar_RegisterVariable (&cl_nolerp);
 
-#ifndef AMIGAOS
+#if !defined(AMIGAOS) && !defined(QUAKE_AAR)
 	Cvar_RegisterVariable (&lookspring);
 	Cvar_RegisterVariable (&lookstrafe);
 	Cvar_RegisterVariable (&sensitivity);

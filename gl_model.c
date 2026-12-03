@@ -2393,7 +2393,11 @@ void Mod_FloodFillSkin( byte *skin, int skinwidth, int skinheight )
 		// attempt to find opaque black
 
 		for (i = 0; i < 256; ++i)
+#ifdef QUAKE_AAR
+			if (d_8to24table[i] == 0xff000000u) // opaque black in little-endian RGBA
+#else
 			if (d_8to24table[i] == (255 << 0)) // alpha 1.0
+#endif
 			{
 				filledcolor = i;
 				break;

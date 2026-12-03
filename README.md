@@ -344,6 +344,26 @@ Quake icons from Mason's art in `package/art/`.
 68060 would have to emulate. `FINDINGS.md` holds the audit notes and
 `PLAN.md` the work plan.
 
+### Optional ZZ9000 AAR build
+
+The AAR target runs GLQuake on the ZZ9000's ARM core. It builds from source
+and is not part of the 68k release archives. It needs the
+[AAR SDK at `21fecd397f9ba56f433085d94ce7d3a08989963c`](https://github.com/BlitterStudio/aar/tree/21fecd397f9ba56f433085d94ce7d3a08989963c)
+and its A32 toolchain and position-independent newlib sysroot.
+
+```sh
+make -f Makefile.aar AAR_SDK=/path/to/aar check
+```
+
+Set `AAR_SYSROOT_A32` if it is not already set by the SDK environment.
+`check` builds and validates `build/aar/glquake.elf`. On the Amiga, run
+`aar-run` with that ELF from a Quake drawer containing your own `id1` game
+data. Build with `AAR_LIGHTMAP_NO_GENERATE_MIPMAP=0` if the renderer does
+not support `GL_GENERATE_MIPMAP` on individual textures.
+
+Tested on an A4000/68060 with a Zorro III ZZ9000 and RasterIX: firmware
+`a6570e5c9ba3`, `MINIGL.ZZM` build `35825aaa3f5b2e9cd7ad5bc18ee696bc2554e0c5`.
+
 ## History
 
 - **1.9** (2.12.2026): faster -- the face cull by Dimitris "midwan"

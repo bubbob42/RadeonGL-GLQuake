@@ -159,7 +159,7 @@ void InsertLinkAfter (link_t *l, link_t *after)
 ============================================================================
 */
 
-#if !defined(AMIGAOS)
+#if !defined(AMIGAOS) && !defined(QUAKE_AAR)
 /* AmigaOS builds (both compilers) redirect every Q_str* call site to the
  * real strcpy/strlen/etc via macro instead (see common.h) -- these bodies
  * are dead code for this project, kept only for the "no AMIGAOS" platform
@@ -363,6 +363,7 @@ int Q_memcmp (void *m1, void *m2, int count)
 	return 0;
 }
 
+#ifndef QUAKE_AAR
 void Q_strcpy (char *dest, char *src)
 {
 	while (*src)
@@ -450,6 +451,7 @@ int Q_strncmp (char *s1, char *s2, int count)
   
 	return -1;
 }
+#endif /* !QUAKE_AAR */
 
 #endif
 
