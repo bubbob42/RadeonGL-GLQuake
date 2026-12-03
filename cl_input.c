@@ -537,7 +537,7 @@ CL_InitInput
 */
 void CL_InitInput (void)
 {
-#ifndef AMIGAOS
+#if !defined(AMIGAOS) && !defined(QUAKE_AAR)
 	Cvar_RegisterVariable (&freelook);	/* Amiga: in Host_Init, before the early config.cfg */
 #endif
 

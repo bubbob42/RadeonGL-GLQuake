@@ -26,7 +26,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "quakedef.h"
 
+#ifndef QUAKE_AAR
 #include <mgl/mglmacros.h>
+#endif
 
 cvar_t r_interpolations = {"r_interpolations","0", true}; // now true - Cowcat 2019
 
@@ -152,7 +154,7 @@ cvar_t	gl_farclip = {"gl_farclip","4096", true}; // 16384 max - Cowcat 2019
 extern	cvar_t	gl_ztrick;
 extern	qboolean gl_warp;
 
-#ifdef AMIGAOS
+#if defined(AMIGAOS) || defined(QUAKE_AAR)
 cvar_t	r_cull_aggressive = {"r_cull_aggressive","0", true};
 cvar_t	r_vertexarrays = {"r_vertexarrays","1", true};
 cvar_t	r_model_maxdist = {"r_model_maxdist","2048"};
@@ -172,6 +174,15 @@ float	r_shadow_matrix[16]; // Cowcat
 
 float	entalpha;	// johnfitz
 float	r_fovx, r_fovy; // johnfitz - rendering fov may be different for r_stereo
+
+/* Alpha already occupies bits 24..31. ARM GL reads four RGBA bytes. */
+#ifdef QUAKE_AAR
+#define QGL_COLOR_TYPE GL_UNSIGNED_BYTE
+#define QGL_RGB(r, g, b) ((r) | ((g) << 8) | ((b) << 16))
+#else
+#define QGL_COLOR_TYPE MGL_UBYTE_ARGB
+#define QGL_RGB(r, g, b) (((r) << 16) | ((g) << 8) | (b))
+#endif
 
 //#define ALIGNED16 __attribute__((aligned(16))) // Cowcat
 
@@ -213,6 +224,10 @@ static int	qgl_rgl24 = -1;		// the 24-byte arrays in use, -1: not decided
 void qgl_InitArrays(void)
 {
 	int i;
+#ifdef QUAKE_AAR
+	if (!aar_gl_arrays)
+		return;
+#endif
 
 	global_qglarray = malloc(sizeof(qglarray_t)*4096);
 	qglarray24 = malloc(sizeof(qglarray24_t)*4096);
@@ -249,7 +264,7 @@ static void qgl_PointArrays (int l24)
 		glTexCoordPointer(2, GL_FLOAT, sizeof(qglarray24_t), &qglarray24->s);
 
 		if(gl_smoothmodels.value)
-			glColorPointer(4, MGL_UBYTE_ARGB, sizeof(qglarray24_t), &qglarray24->c);
+			glColorPointer(4, QGL_COLOR_TYPE, sizeof(qglarray24_t), &qglarray24->c);
 
 		glVertexPointer(3, GL_FLOAT, sizeof(qglarray24_t), &qglarray24->x);
 	}
@@ -259,7 +274,7 @@ static void qgl_PointArrays (int l24)
 		glTexCoordPointer(3, GL_FLOAT, sizeof(qglarray_t), &global_qglarray->s);
 
 		if(gl_smoothmodels.value)
-			glColorPointer(4, MGL_UBYTE_ARGB, sizeof(qglarray_t), &global_qglarray->c);
+			glColorPointer(4, QGL_COLOR_TYPE, sizeof(qglarray_t), &global_qglarray->c);
 
 		glVertexPointer(3, GL_FLOAT, sizeof(qglarray_t), &global_qglarray->x);
 	}
@@ -329,7 +344,7 @@ static void qgl_EnableArray()
 
 	if(gl_smoothmodels.value)
 	{
-		glColorPointer(4, MGL_UBYTE_ARGB, sizeof(qglarray_t), &global_qglarray->c);
+		glColorPointer(4, QGL_COLOR_TYPE, sizeof(qglarray_t), &global_qglarray->c);
 		glEnableClientState(GL_COLOR_ARRAY);
 	}
 
@@ -1414,7 +1429,7 @@ void GL_DrawAliasArrayFrame (aliashdr_t *paliashdr, int posenum)
 					if(b > 255) b = 255;
 
 					//lva->c = (0xFF000000 | (r<<16) | (g<<8) | b);
-					lva->c = (argb | (r<<16) | (g<<8) | b);
+					lva->c = argb | QGL_RGB(r, g, b);
 				}
 
 				else
@@ -1658,7 +1673,7 @@ void GL_DrawAliasArrayBlendedFrame (aliashdr_t *paliashdr, int pose1, int pose2,
 					if(b > 255) b = 255;
 
 					//lva->c = (0xFF000000 | (r<<16) | (g<<8) | b);
-					lva->c = argb | (r<<16) | (g<<8) | b; // 
+					lva->c = argb | QGL_RGB(r, g, b);
 				}
 
 				else
@@ -2086,7 +2101,7 @@ static void GL_DrawAliasBatch (aliashdr_t *paliashdr, int pose1, int pose2, floa
 			if (e)
 			{
 				glTexCoordPointer(2, GL_FLOAT, sizeof(qglarray24_t), &mfc_ring[e->pos].s);
-				glColorPointer(4, MGL_UBYTE_ARGB, sizeof(qglarray24_t), &mfc_ring[e->pos].c);
+				glColorPointer(4, QGL_COLOR_TYPE, sizeof(qglarray24_t), &mfc_ring[e->pos].c);
 				glVertexPointer(3, GL_FLOAT, sizeof(qglarray24_t), &mfc_ring[e->pos].x);
 				glHint (GL_RGL_ARRAYS_TAG_HINT, e->tag);
 				pointed = 1;
@@ -2530,7 +2545,11 @@ void R_SetupAliasInterpolatedFrame (int frame, aliashdr_t *paliashdr, entity_t *
 			blend =	 1;
 	}
 
-	if (paliashdr->numbatchchunks)
+	if (paliashdr->numbatchchunks
+#ifdef QUAKE_AAR
+	    && aar_gl_arrays
+#endif
+	)
 	{
 		if( blend == 0 )
 			GL_DrawAliasBatch (paliashdr, e->pose1, e->pose1, 0, false);
@@ -2539,7 +2558,11 @@ void R_SetupAliasInterpolatedFrame (int frame, aliashdr_t *paliashdr, entity_t *
 			GL_DrawAliasBatch (paliashdr, e->pose1, e->pose2, blend, true);
 	}
 
-	else if (!r_vertexarrays.value)
+	else if (!r_vertexarrays.value
+#ifdef QUAKE_AAR
+	         || !aar_gl_arrays
+#endif
+	)
 	{
 		if( blend == 0 )
 			GL_DrawAliasFrame (paliashdr, e->pose1);
@@ -2579,12 +2602,20 @@ void R_SetupAliasFrame (int frame, aliashdr_t *paliashdr)
 		pose += (int)(cl.time / interval) % numposes;
 	}
 
-	if (paliashdr->numbatchchunks)
+	if (paliashdr->numbatchchunks
+#ifdef QUAKE_AAR
+	    && aar_gl_arrays
+#endif
+	)
 	{
 		GL_DrawAliasBatch (paliashdr, pose, pose, 0, false);
 	}
 
-	else if ( !r_vertexarrays.value )
+	else if ( !r_vertexarrays.value
+#ifdef QUAKE_AAR
+	          || !aar_gl_arrays
+#endif
+	)
 	{
 		GL_DrawAliasFrame (paliashdr, pose);
 	}
@@ -3411,7 +3442,12 @@ void R_DrawEntitiesOnList (int routine)
 		//if(smoothmodels)
 			glShadeModel (GL_SMOOTH);
 
+		#ifdef QUAKE_AAR
+		if (aar_gl_arrays)
+			qgl_EnableArray();
+		#else
 		qgl_EnableArray(); // every alias model draws through them now (GL_DrawAliasBatch)
+		#endif
 
 		glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
 
@@ -3458,6 +3494,9 @@ void R_DrawEntitiesOnList (int routine)
 
 		R_DrawViewModel ();
 
+		#ifdef QUAKE_AAR
+		if (aar_gl_arrays)
+		#endif
 		qgl_DisableArray();
 			
 		

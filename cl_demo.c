@@ -21,9 +21,11 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "quakedef.h"
 
 void CL_FinishTimeDemo (void);
+#ifndef QUAKE_AAR
 void R_WorldVaReport (void);
 void RGL_ProfStart (void);	/* RadeonGL: sys_amiga.c, QuakeProfile */
 void RGL_ProfStop (void);
+#endif
 
 /*
 ==============================================================================
@@ -184,7 +186,9 @@ static int CL_GetDemoMessage (void)
 			if (host_framecount == cls.td_startframe + 1)
 			{
 				cls.td_starttime = realtime;
+#ifndef QUAKE_AAR
 				RGL_ProfStart ();
+#endif
 			}
 		}
 
@@ -541,13 +545,15 @@ void CL_FinishTimeDemo (void)
 		time = 1;
 
 	Con_Printf ("%i frames %5.1f seconds %5.1f fps\n", frames, time, frames/time);
+#ifndef QUAKE_AAR
 	RGL_ProfStop ();
+	R_WorldVaReport ();	// -worldvacheck's result (gl_rsurf.c)
+#endif
 
 	/* RadeonGL: -timedemoquit ends the program after the timedemo, so a
 	 * benchmark or census run needs nobody at the keyboard. "quit" only
 	 * quits at once from the console; anywhere else it opens the "really
 	 * quit?" menu and waits for a key (measured in FS-UAE, 2026-11-02). */
-	R_WorldVaReport ();	// -worldvacheck's result (gl_rsurf.c)
 
 	if (COM_CheckParm ("-timedemoquit"))
 	{

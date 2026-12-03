@@ -1182,6 +1182,9 @@ void Host_Init (quakeparms_t *parms)
 		Cvar_RegisterVariable (&joy_force2);
 		Cvar_RegisterVariable (&joy_force3);
 		Cvar_RegisterVariable (&joy_onlypsx);
+		#endif
+
+		#if defined(AMIGAOS) || defined(QUAKE_AAR)
 		Cvar_RegisterVariable (&cl_name);
 		Cvar_RegisterVariable (&cl_color);
 		Cvar_RegisterVariable (&cl_upspeed);
@@ -1203,8 +1206,10 @@ void Host_Init (quakeparms_t *parms)
 		Cvar_RegisterVariable (&bgmvolume);
 		Cvar_RegisterVariable (&volume);
 		Cvar_RegisterVariable (&scr_viewsize);	
+		#ifdef AMIGAOS
 		Cvar_RegisterVariable (&m_filter);
 		Cvar_RegisterVariable (&m_speed);
+		#endif
 
 		//added vars /*cowcat*/ 
 		Cvar_RegisterVariable (&r_vertexarrays);
@@ -1213,8 +1218,10 @@ void Host_Init (quakeparms_t *parms)
 		Cvar_RegisterVariable (&r_skybox_format);
 		Cvar_RegisterVariable (&r_flames);
 		Cvar_RegisterVariable (&r_elim_areasize);
+		#ifdef AMIGAOS
 		Cvar_RegisterVariable (&gl_fake_multitexture);
 		Cvar_RegisterVariable (&gl_triplebuffer);
+		#endif
 		Cvar_RegisterVariable (&gl_glows);
 
 		// new 2016
@@ -1250,8 +1257,10 @@ void Host_Init (quakeparms_t *parms)
 		Cvar_RegisterVariable (&freelook);
 		/* 2026-11-06: the Video Modes and Sound pages' settings, read by
 		 * VID_Init and S_Init: before this early exec too */
+		#ifdef AMIGAOS
 		VID_RegisterCvars ();
 		SND_RegisterCvars ();
+		#endif
 
 		//Cvar_RegisterVariable (&r_lerpmove);	// johnfitz - not used
 		//Cvar_RegisterVariable (&r_lerpmodels);//
@@ -1330,7 +1339,7 @@ void Host_Init (quakeparms_t *parms)
 		// on Win32, sound initialization has to come before video initialization, so we
 		// can put up a popup if the sound hardware is in use
 
-		#if !defined(AMIGAOS) && !defined(GLQUAKE)
+		#if defined(QUAKE_AAR) || (!defined(AMIGAOS) && !defined(GLQUAKE))
 		S_Init ();
 		#endif
 

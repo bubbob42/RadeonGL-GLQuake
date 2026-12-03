@@ -21,7 +21,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "quakedef.h"
 #include "r_local.h"
 
-#ifdef GLQUAKE
+#if defined(GLQUAKE) && !defined(QUAKE_AAR)
 #include <mgl/mglmacros.h>
 #endif
 
@@ -1359,6 +1359,75 @@ void CL_RunParticles(void) // called from host.c
 
 #if 1
 
+#ifdef QUAKE_AAR
+static inline byte R_ParticleAlpha (const particle_t *p)
+{
+	return (p->type == pt_fire) ? 255*(6 - p->ramp)/6 : 255;
+}
+
+#define AAR_PARTICLE_BATCH 256
+
+typedef struct
+{
+	vec3_t xyz;
+	unsigned rgba;
+} aar_particlevert_t;
+
+static aar_particlevert_t aar_particleverts[AAR_PARTICLE_BATCH * 3];
+
+static inline unsigned R_AarParticleColor (const particle_t *p)
+{
+	/* ARM's palette is RGBA in memory. Use the same alpha as glColor4ub. */
+	return (d_8to24table[(int)p->color] & 0x00ffffffU) | ((unsigned)R_ParticleAlpha (p) << 24);
+}
+
+static void R_EnableAarParticleArrays (void)
+{
+	glVertexPointer (3, GL_FLOAT, sizeof(aar_particlevert_t), aar_particleverts[0].xyz);
+	glColorPointer (4, GL_UNSIGNED_BYTE, sizeof(aar_particlevert_t), &aar_particleverts[0].rgba);
+	glEnableClientState (GL_VERTEX_ARRAY);
+	glEnableClientState (GL_COLOR_ARRAY);
+}
+
+static void R_DisableAarParticleArrays (void)
+{
+	glDisableClientState (GL_COLOR_ARRAY);
+	glDisableClientState (GL_VERTEX_ARRAY);
+}
+
+static void R_DrawAarParticlePoints (float minparticledist)
+{
+	const particle_t *p = active_particles;
+	qboolean arrays_enabled = false;
+
+	while (p)
+	{
+		int n = 0;
+
+		for (; p && n < AAR_PARTICLE_BATCH; p = p->next)
+		{
+			if (DotProduct(p->org, vpn) < minparticledist)
+				continue;
+
+			VectorCopy (p->org, aar_particleverts[n].xyz);
+			aar_particleverts[n++].rgba = R_AarParticleColor (p);
+		}
+
+		if (!n)
+			break;
+		if (!arrays_enabled)
+		{
+			R_EnableAarParticleArrays ();
+			arrays_enabled = true;
+		}
+		glDrawArrays (GL_POINTS, 0, n);
+	}
+
+	if (arrays_enabled)
+		R_DisableAarParticleArrays ();
+}
+#endif
+
 void R_DrawParticles (void)
 {
 	particle_t	*p;
@@ -1390,6 +1459,14 @@ void R_DrawParticles (void)
 	 * HUD through the 3D view. Every glBegin below now has its glEnd. */
 
 	minparticledist = DotProduct(r_origin, vpn) + 16.0f; 
+
+#ifdef QUAKE_AAR
+	if (aar_gl_arrays)
+	{
+		R_DrawAarParticlePoints (minparticledist);
+		goto restore_state;
+	}
+#endif
 
 	for (p=active_particles ; p ; p=p->next)
   	{		
@@ -1439,6 +1516,9 @@ void R_DrawParticles (void)
 	if(pcount > 0)
 		glEnd();
 
+#ifdef QUAKE_AAR
+restore_state:
+#endif
 	glDisable(GL_BLEND);
 	glEnable(GL_TEXTURE_2D);
 	glDepthMask (GL_TRUE); //Surgeon
@@ -1467,6 +1547,67 @@ mglvert++;\
 
 #endif
 
+#ifdef QUAKE_AAR
+static inline float R_ClassicParticleScale (const vec3_t org, float r_partscale)
+{
+	float dist = (org[0] - r_origin[0]) * vpn[0] + (org[1] - r_origin[1]) * vpn[1]
+		+ (org[2] - r_origin[2]) * vpn[2];
+
+	return 1 + dist * r_partscale;
+}
+
+static void R_DrawAarParticleTriangles (const vec3_t up, const vec3_t right, float r_partscale)
+{
+	static GLfloat st[AAR_PARTICLE_BATCH * 3][2];
+	static qboolean st_initialized;
+	const particle_t *p = active_particles;
+
+	/* Each triangle has the same UVs; don't regenerate them per draw. */
+	if (!st_initialized)
+	{
+		int i;
+
+		for (i = 0; i < AAR_PARTICLE_BATCH * 3; i += 3)
+		{
+			st[i + 1][0] = 1;
+			st[i + 2][1] = 1;
+		}
+		st_initialized = true;
+	}
+
+	R_EnableAarParticleArrays ();
+	glTexCoordPointer (2, GL_FLOAT, 0, st);
+	glEnableClientState (GL_TEXTURE_COORD_ARRAY);
+
+	while (p)
+	{
+		int n = 0;
+
+		for (; p && n < AAR_PARTICLE_BATCH * 3; p = p->next, n += 3)
+		{
+			aar_particlevert_t *v = aar_particleverts + n;
+			const float scale = R_ClassicParticleScale (p->org, r_partscale);
+			const unsigned rgba = R_AarParticleColor (p);
+
+			VectorCopy (p->org, v[0].xyz);
+			v[1].xyz[0] = p->org[0] + up[0] * scale;
+			v[1].xyz[1] = p->org[1] + up[1] * scale;
+			v[1].xyz[2] = p->org[2] + up[2] * scale;
+			v[2].xyz[0] = p->org[0] + right[0] * scale;
+			v[2].xyz[1] = p->org[1] + right[1] * scale;
+			v[2].xyz[2] = p->org[2] + right[2] * scale;
+			v[0].rgba = v[1].rgba = v[2].rgba = rgba;
+		}
+		glDrawArrays (GL_TRIANGLES, 0, n);
+	}
+
+	glDisableClientState (GL_TEXTURE_COORD_ARRAY);
+	R_DisableAarParticleArrays ();
+	/* Match the current texture coordinate left by immediate drawing. */
+	glTexCoord2f (0, 1);
+}
+#endif
+
 void R_DrawParticles_Classic (void)
 {	
 	particle_t	*p;
@@ -1488,6 +1629,14 @@ void R_DrawParticles_Classic (void)
 	glEnable(GL_BLEND);
 	glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
 	glDepthMask(GL_FALSE);
+
+#ifdef QUAKE_AAR
+	if (aar_gl_arrays)
+	{
+		R_DrawAarParticleTriangles (up, right, r_partscale);
+		goto restore_state;
+	}
+#endif
 
 	glBegin(GL_TRIANGLES);
 
@@ -1551,6 +1700,9 @@ void R_DrawParticles_Classic (void)
 
 	glEnd();
 
+#ifdef QUAKE_AAR
+restore_state:
+#endif
 	glDepthMask(GL_TRUE);
 	glDisable(GL_BLEND);
 	glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);

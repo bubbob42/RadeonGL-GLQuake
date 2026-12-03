@@ -2,7 +2,9 @@
 MiniGL extensions
 */
 
+#ifndef QUAKE_AAR
 #include <mgl/gl.h>
+#endif
 
 #ifndef MGL_EXT_H
 #define MGL_EXT_H

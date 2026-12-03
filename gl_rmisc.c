@@ -301,8 +301,13 @@ void R_Init (void)
 	 * lives. Route -noextensions through the SAME sequential path
 	 * default uses (already patched for the !gl_mtexable fallback
 	 * blend cases) instead of the buggy chain path. */
+	#ifdef QUAKE_AAR
+	/* Use the engine's two-pass sequential path without MiniGL multitexture. */
+	Cvar_SetValue ("gl_texsort", 0);
+	#else
 	if (gl_mtexable || gl_force_fake_multitex)
 		Cvar_SetValue ("gl_texsort", 0);
+	#endif
 
 	Cvar_RegisterVariable (&gl_cull);
 	Cvar_RegisterVariable (&gl_smoothmodels);

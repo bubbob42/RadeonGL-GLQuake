@@ -915,7 +915,11 @@ void Key_Event (int key, qboolean down)
 
 		case key_game:
 		case key_console:
+#ifdef QUAKE_AAR
+			Key_Console (key, -1);
+#else
 			Key_Console (key);
+#endif
 			break;
 
 			#else // AMIGAOS
