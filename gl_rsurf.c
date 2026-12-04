@@ -2401,6 +2401,80 @@ static qboolean R_AllocWorldBatches (void)
 
 /*
 ================
+R_FlushUnderwater
+
+2026-12-04 (a tester: timedemo demo2 slows down in the fight under water). A
+submerged surface was drawn at once in the walk, its lightmap rebuilt and
+uploaded right before it -- and RadeonGL waits until the Radeon has finished
+everything before it changes a texture already drawn with in this frame
+(src/core/core.c Core_TexHazard). With a dynamic light on a page that
+several surfaces share, every surface after the first waited, and the
+batches after them waited again. Now it is queued like the batches: its
+lightmap rebuilt in the walk, the page sent once (by the first batch or
+queued surface that draws with it), the queue drawn after the batches,
+still ahead of the sky and the water (R_FlushWorldBatches, under a brush
+model's matrix too). Each surface is R_DrawSequentialPoly's underwater
+branch without the rebuild.
+================
+*/
+static msurface_t	*underwaterqueue;
+
+static void R_DrawUnderwaterQueued (msurface_t *s)
+{
+	glpoly_t	*p;
+	float		*v, temp;
+	int		i;
+	texture_t	*t;
+	vec3_t		nv;
+
+	p = s->polys;
+	t = R_TextureAnimation (s->texinfo->texture);
+
+	glActiveTextureARB(GL_TEXTURE0_ARB);
+	GL_Bind(t->gl_texturenum);
+	glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
+
+	GL_EnableMultitexture();
+	GL_Bind(lightmap_textures + s->lightmaptexturenum);
+	R_UploadLightmap(s->lightmaptexturenum);	// only if nothing sent it this frame
+	glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+
+	glBegin (GL_TRIANGLE_FAN);
+	v = p->verts[0];
+
+	for (i=0 ; i<p->numverts ; i++, v+= VERTEXSIZE)
+	{
+		temp = Q_SIN(v[2]*0.05f+realtime);	// 0.05f, single precision: DrawGLWaterPoly says why
+
+		glMultiTexCoord2fvARB (GL_TEXTURE0_ARB, (v+3));
+		glMultiTexCoord2fvARB (GL_TEXTURE1_ARB, (v+5));
+
+		nv[0] = v[0] + 8*Q_SIN(v[1]*0.05f+realtime)*temp;
+		nv[1] = v[1] + 8*Q_SIN(v[0]*0.05f+realtime)*temp;
+		nv[2] = v[2];
+
+		glVertex3fv (nv);
+	}
+
+	glEnd ();
+}
+
+static void R_FlushUnderwater (void)
+{
+	msurface_t	*s;
+
+	if (!underwaterqueue)
+		return;
+
+	for (s = underwaterqueue ; s ; s = s->texturechain)
+		R_DrawUnderwaterQueued (s);
+
+	underwaterqueue = NULL;
+	GL_DisableMultitexture ();	// unit 0 active, unit 1 off, as after the batches
+}
+
+/*
+================
 R_BatchSequentialPoly
 
 Queues a surface that R_DrawSequentialPoly would draw through its fake
@@ -2413,10 +2487,18 @@ static void R_BatchSequentialPoly (msurface_t *s)
 	int		slot, b;
 
 	if (gl_mtexable || !(gl_fake_multitexture.value || gl_force_fake_multitex) ||
-		(s->flags & (SURF_DRAWSKY|SURF_DRAWTURB|(r_dowarp ? SURF_UNDERWATER : 0))) ||
-		!R_AllocWorldBatches ())
+		(s->flags & (SURF_DRAWSKY|SURF_DRAWTURB)) || !R_AllocWorldBatches ())
 	{
 		R_DrawSequentialPoly (s);
+		return;
+	}
+
+	if ((s->flags & SURF_UNDERWATER) && r_dowarp)
+	{
+		// queued like the batches, drawn after them (R_FlushUnderwater)
+		R_RenderDynamicLightmaps (s);
+		s->texturechain = underwaterqueue;
+		underwaterqueue = s;
 		return;
 	}
 
@@ -2508,7 +2590,10 @@ static void R_FlushWorldBatches (void)
 	worldchunk_t	*c;
 
 	if (!numworldbatches && !worldchunkqueue)
+	{
+		R_FlushUnderwater ();
 		return;
+	}
 
 	glEnableClientState (GL_TEXTURE_COORD_ARRAY);
 	glClientActiveTextureARB (GL_TEXTURE1_ARB);
@@ -2712,6 +2797,8 @@ static void R_FlushWorldBatches (void)
 
 	numworldbatches = 0;
 	memset (worldbatchhash, 0, sizeof(worldbatchhash));
+
+	R_FlushUnderwater ();
 }
 
 extern qboolean wireframe;
