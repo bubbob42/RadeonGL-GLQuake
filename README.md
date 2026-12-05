@@ -1,11 +1,12 @@
-# GLQuake for minigl.library -- RadeonGL edition 1.7.1
+# GLQuake for minigl.library -- RadeonGL edition 1.9.1
 
 GLQuake for AmigaOS 3.x on a 68040 or 68060, as a `minigl.library` 29.1
 client (dispatch interface ABI 5). It runs on any `minigl.library` 29.1:
 PiStorm3D, the Warp3D/MiniGL classic library, RadeonGL. Where the library
 is RadeonGL 0.7 or later, it uses that library's own extension and draws the
 world faster; RadeonGL 0.8 adds vertical sync and every screen mode of the
-card.
+card, 0.25 supersampling (Video Options), and 0.28 keeps the card for
+GLQuake while its screen is in front.
 
 It is Dennis Boon's and Steffen Häuser's GLQuake from Aminet
 (`game/shoot/MiniGL_Library_Quake1`, 7 October 2026), built for the 68060
@@ -114,6 +115,15 @@ and the 68040, with crash fixes, picture fixes and a faster renderer.
 
 **Fixes**
 
+- **No more slowdown under water with a dynamic light** (1.9.1, reported by
+  a tester: demo2 slowed down in the fight under water). A surface seen
+  under water had its lightmap rebuilt and sent right before it was drawn;
+  when a light (a rocket, a muzzle flash) touched a lightmap page that
+  several such surfaces share, the Radeon had to finish drawing before
+  each further change, and every surface after the first waited. Now they
+  are drawn after the world's batches, each page sent once: demo2 at
+  640 x 480 went from 29.0 to 30.8 fps, and the library's waits for the
+  card in that demo from 1,497 to none.
 - **Textures under water again** (1.3). Seen from under water, walls and
   floors were flat colour and stray polygons, where other GLQuakes show
   them textured. A fault in the compiler's own optimiser (bebbo's GCC 6.5,
@@ -190,7 +200,12 @@ and the 68040, with crash fixes, picture fixes and a faster renderer.
   sync and every screen mode of the card: RadeonGL 0.8; for ScrollVPort
   without tearing: RadeonGL 0.15; for Texture filter's Sharp and Bilinear
   to look as named: RadeonGL 0.18; for Anisotropy without its 3 % and for
-  `-rgba8`'s texture memory: RadeonGL 0.20.
+  `-rgba8`'s texture memory: RadeonGL 0.20; for Supersampling: RadeonGL
+  0.25 (0.26 for the Video Options page to show what the screen got).
+  RadeonGL 0.28 is recommended: GLQuake keeps the card while its screen is
+  in front (a notification or another program's window can no longer take
+  it), and when textures did not fit into the card's memory a requester
+  says so at the end.
 - The Quake data: the `id1` drawer with `pak0.pak` (shareware) and, for the
   full game, `pak1.pak`. They are not part of this package.
 
@@ -273,6 +288,9 @@ interleaved A/B on one day (`-nofacecull` turns it off for comparison).
 1.9 is built with GCC 6.5 corrected for two code-generation faults; built
 with the old and with the corrected compiler, it ran demo1 in exactly the
 same time (27.92 seconds, six load addresses taken in turn).
+1.9.1 changes only how surfaces seen under water are drawn: demo2, whose
+fight is under water, went from 29.0 to 30.8 fps at 640 x 480; demo1 stayed
+within its noise (-0.3 % in an interleaved A/B).
 
 **Display sync in 1.5** (demo1, RadeonGL 0.14, the same session):
 
@@ -346,6 +364,11 @@ Quake icons from Mason's art in `package/art/`.
 
 ## History
 
+- **1.9.1** (5.12.2026): no more slowdown under water with a dynamic
+  light: surfaces seen under water are drawn after the world's batches,
+  so a lightmap page that a light changes is sent once instead of
+  stalling the card before each surface (demo2 at 640 x 480 29.0 ->
+  30.8 fps; demo1 unchanged within its noise, -0.3 %).
 - **1.9** (2.12.2026): faster -- the face cull by Dimitris "midwan"
   Panokostas leaves out world faces and water fragments wholly off the
   view's sides (demo1 7.3% less time, the same picture; `-nofacecull`

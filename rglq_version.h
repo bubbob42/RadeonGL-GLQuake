@@ -5,8 +5,8 @@
 #ifndef RGLQ_VERSION_H
 #define RGLQ_VERSION_H
 
-#define RGLQ_VERSION	"1.9"
-#define RGLQ_DATE	"02.12.2026"	/* 2026-12-01: ten characters as before -- the
+#define RGLQ_VERSION	"1.9.1"
+#define RGLQ_DATE	"05.12.2026"	/* 2026-12-01: ten characters as before -- the
 					 * strings sit in host.o and sys_amiga.o, whose
 					 * sizes must not change (the 68060 layout) */
 
