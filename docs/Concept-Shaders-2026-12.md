@@ -316,6 +316,33 @@ on: 0 errors. On RadeonGL tcl-flush, ab_cfx4.sh, mirrored order:
   of the three decides (prof_cfx4.sh).
 - Interpolation stays off by default (the user's rule: on only at no cost).
 
+#### Step 4, where it goes (2026-12-05 16:41-16:50, Hamiller fresh, RadeonGL tcl-flush 978ec04)
+
+PC-sample profiles of GLQuake-cfx4, demo1 320 x 240 (prof_cfx4.sh): no
+interpolation 5795 samples, the 68k blending 6135 (+340), the card 6239
+(+444). Against no interpolation:
+
+| | the 68k blends | the card blends |
+|---|---|---|
+| GL_DrawAliasArrayBlendedFrame (the blend) | +135 | -77 |
+| the stream: card.o + core_array.o | +144 | +7 |
+| Core_PackLit (new pose pairs packed: the generic lit packer, 36-byte records) | 0 | +80 |
+| the fill cache's lookups (folded into R_ClearModelFillCache) | -14 | +50 |
+| program on/off per model: Send, Comp, R2E_Vectors, Mat_Mul | +2 | ~+90 |
+| the interpolated placement: Core_Sin, Core_Translatef, R_RotateInterpolatedForEntity | +38 | +49 |
+
+(Functions under ~30 samples move by about that much between runs.)
+
+One matrix for the interpolated placement (R_InterpolatedPlacement,
+uncommitted; ab/GLQuake-cfx4m, ab_cfx4m.sh, demo1 320 x 240, mirrored):
+off 28.2/27.8 s, the 68k 29.2/29.2 (-4.1 %, was -5.6 %), the card 29.8/29.8
+(-6.1 %, was -7.1 %). It helps both; the card is still behind the 68k.
+What the card path could still win: the program switched on once for a
+frame's interpolated models instead of per model (RadeonGL sends the whole
+program at every activation, and since 978ec04 the fixed function's MVP
+after every disable), and a cheaper pack of new pairs (a keyed fast packer
+for the 36-byte layout in RadeonGL: hot path, A/B).
+
 ### Looks only (each off by default, chosen after steps 1 to 4)
 
 - **L1 Overbright** (`gl_overbright`): lightmaps built at half

@@ -2984,6 +2984,92 @@ static int R_ActiveDlights (void)
 	return dl_count;
 }
 
+
+/* 2026-12-05 (card effects step 4): R_RotateInterpolatedForEntity's
+ * blended origin and angles without the GL calls, its side effects on the
+ * entity (the start times, origin1/2, angles1/2) and shadow_angle the same
+ * -- so that an interpolated model, too, is placed by one matrix
+ * (R_MultModelMatrix) instead of a translate, three rotations, a translate
+ * and a scale. -nomodelmatrix: the calls again. */
+static void R_InterpolatedPlacement (entity_t *e, float *org, float *ang)
+{
+	float	blend, timepassed;
+	vec3_t	d;
+	int	i;
+
+	timepassed = cl.time - e->translate_start_time;
+
+	if (e->translate_start_time == 0 || timepassed > 1)
+	{
+		e->translate_start_time = cl.time;
+		VectorCopy (e->origin, e->origin1);
+		VectorCopy (e->origin, e->origin2);
+	}
+
+	if (!VectorCompare (e->origin, e->origin2))
+	{
+		e->translate_start_time = cl.time;
+		VectorCopy (e->origin2, e->origin1);
+		VectorCopy (e->origin,	e->origin2);
+		blend = 0;
+	}
+
+	else
+	{
+		blend = timepassed * 10;
+
+		if (cl.paused || blend > 1)
+			blend = 1;
+	}
+
+	VectorSubtract (e->origin2, e->origin1, d);
+	org[0] = e->origin1[0] + blend * d[0];
+	org[1] = e->origin1[1] + blend * d[1];
+	org[2] = e->origin1[2] + blend * d[2];
+
+	timepassed = cl.time - e->rotate_start_time;
+
+	if (e->rotate_start_time == 0 || timepassed > 1)
+	{
+		e->rotate_start_time = cl.time;
+		VectorCopy (e->angles, e->angles1);
+		VectorCopy (e->angles, e->angles2);
+	}
+
+	if (!VectorCompare (e->angles, e->angles2))
+	{
+		e->rotate_start_time = cl.time;
+		VectorCopy (e->angles2, e->angles1);
+		VectorCopy (e->angles,	e->angles2);
+		blend = 0;
+	}
+
+	else
+	{
+		blend = timepassed * 10;
+
+		if (cl.paused || blend > 1)
+			blend = 1;
+	}
+
+	VectorSubtract (e->angles2, e->angles1, d);
+
+	for (i = 0; i < 3; i++)
+	{
+		if (d[i] > 180)
+			d[i] -= 360;
+
+		else if (d[i] < -180)
+			d[i] += 360;
+	}
+
+	// R_RotateInterpolatedForEntity turns by yaw, -pitch and roll;
+	// R_MultModelMatrix takes the angles as entity angles (it negates pitch)
+	ang[0] = e->angles1[0] + blend * d[0];
+	ang[1] = shadow_angle = e->angles1[1] + blend * d[1];
+	ang[2] = e->angles1[2] + blend * d[2];
+}
+
 /*
 =================
 R_MultModelMatrix
@@ -3358,6 +3444,18 @@ void R_DrawAliasModel (entity_t *e) // modded - Cowcat
 		sc[1] = paliashdr->scale[1];
 		sc[2] = paliashdr->scale[2];
 		R_MultModelMatrix (e->origin, e->angles, so, sc);
+		goto placed;
+	}
+
+	// 2026-12-05: an interpolated model by one matrix as well
+	if ( modelmatrix && r_interpolations.value && !(clmodel->modhint == MOD_EYES && gl_doubleeyes.value) )
+	{
+		float	so[3], sc[3], org[3], ang[3];
+
+		R_InterpolatedPlacement (e, org, ang);
+		VectorCopy (paliashdr->scale_origin, so);
+		VectorCopy (paliashdr->scale, sc);
+		R_MultModelMatrix (org, ang, so, sc);
 		goto placed;
 	}
 
