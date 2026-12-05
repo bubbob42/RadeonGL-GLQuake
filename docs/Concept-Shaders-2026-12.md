@@ -194,25 +194,30 @@ B = the branch (docs/hw/a4000d/ab_cfx1.sh in RadeonGL):
   256 would bring back GLQuake's visible ripple. Its own A/B and
   screenshots; question Q6.
 
-#### Step 2, measured (2026-12-05 11:10-11:30, branch `shaders-turb`): NOT usable on 0.60
+#### Step 2, measured (2026-12-05 11:10-12:00, branch `shaders-turb`): NOT usable on 0.60
 
 A = step 1 (750110e), B = step 2, Hamiller, RadeonGL 0.60:
 
 | Run | A | B |
 |---|---|---|
-| demo2 640 x 480, ABBA | 39.2, 39.1 fps | 30.9, 29.1 fps |
+| demo2 640 x 480, ABBA | 39.2, 39.1 fps | 30.9, 29.1 fps (5 and 7 hangs) |
 | demo2, B with `gl_sh_turb 0` | | 39.5 fps (= A) |
-| demo1 320 x 240, pad 0 | 34.7 fps | 31.7 fps |
-| demo1, B without the program's colour write | | 31.6 fps, no hang |
+| demo2, B without the underwater program | | 24.7 fps (7 hangs) |
+| demo2, B without the program's colour write | | 30.5 fps (5 hangs) |
+| demo1 320 x 240, pad 0 | 34.7 fps | 31.7 fps (0 hangs) |
 
-- With turb.vp the R200 hangs 5-7 times a demo (the watchdog resets the
-  engine, about a second each). Without the program's `result.color` write:
-  no hang. The checker finds nothing (null card and real card).
-- Even without hangs the water costs 9 % in demo1 instead of saving its
-  1 %: the chunks are re-sent every draw (stream 9.9 -> 21.3 MB), and a
-  program's use seems to cost more than its draw.
-- Both are RadeonGL leads (RadeonGL docs/TODO.md, 2026-12-05). The 68k
-  water path stays; step 2 waits for them.
+- **demo2 hangs the R200** 5-7 times a run (the watchdog resets the engine,
+  about a second each), whatever the program writes and whether the
+  underwater program runs too; demo1 never. Something of demo2's water
+  (seen from below, bigger, polygons crossing the near plane...) is the
+  trigger; RadeonGL's probe GLVPHang does not hang (RadeonGL docs/TODO.md,
+  2026-12-05, lead 1).
+- **demo1 costs 9 % without any hang**: turning texture unit 1 off for the
+  water makes RadeonGL 0.60 copy the locked water into the stream at every
+  flush (measured with GLVPHang: 11.5 MB against 56 KB, +2.7 ms a frame;
+  lead 2). A workaround on the game side: leave unit 1 on for the water
+  with a white texture.
+- The 68k water path stays; step 2 waits for both leads.
 
 ### Step 3: the sky on the card (`gl_sh_sky`)
 
