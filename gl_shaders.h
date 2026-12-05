@@ -27,6 +27,8 @@ void Sh_TurbOff (void);
 extern int	sh_lerp;	// this frame: the card blends the model poses
 void Sh_LerpOn (float blend, const float *light);	// around a model's chunks (GL_DrawAliasBatch)
 void Sh_LerpOff (void);
+void Sh_LerpFlush (void);	// before a fixed-function draw while a batch runs
+void Sh_LerpBatch (int on);	// around the alias models (R_DrawEntitiesOnList)
 
 int Sh_TurbAtLoad (void);	// at map load: the card will warp the water
 float Sh_TurbSubdivide (void);	// ... and subdivides it this finely (gl_sh_turbsize)

@@ -24,6 +24,9 @@
  *   gl_sh_underwater  1  the underwater warp
  *   gl_sh_turb        1  water, lava, slime, teleporters
  *   gl_sh_lerp        1  model frame interpolation (r_interpolations 1)
+ *   gl_sh_lerpbatch   1  ... the program left on from one interpolated
+ *                        model to the next (one switch a frame, not one a
+ *                        model; 0: off after each model, the A/B)
  *   gl_sh_turbsize  256  their subdivision while the card warps them (at
  *                        map load; gl_subdivide_size, 1024, otherwise)
  * With gl_fog on both stay on the 68k: the programs write no fog factor.
@@ -47,12 +50,15 @@ cvar_t	gl_sh_underwater = {"gl_sh_underwater", "1", true};
 cvar_t	gl_sh_turb = {"gl_sh_turb", "1", true};
 cvar_t	gl_sh_turbsize = {"gl_sh_turbsize", "256", true};
 cvar_t	gl_sh_lerp = {"gl_sh_lerp", "1", true};
+cvar_t	gl_sh_lerpbatch = {"gl_sh_lerpbatch", "1", true};
 
 extern cvar_t	gl_fog;		// gl_fog.c
 
 int		sh_underwater;
 int		sh_turb;
 int		sh_lerp;
+static int	sh_lerp_on;	// alerp.vp enabled now (until Sh_LerpFlush)
+static int	sh_lerp_batch;	// Sh_LerpBatch: Sh_LerpOff leaves it on
 
 static ULONG	sh_uwarp;	// the program object, 0: none
 static int	sh_uwarp_ok;	// loaded and accepted
@@ -68,6 +74,7 @@ void Sh_RegisterCvars (void)
 	Cvar_RegisterVariable (&gl_sh_turb);
 	Cvar_RegisterVariable (&gl_sh_turbsize);
 	Cvar_RegisterVariable (&gl_sh_lerp);
+	Cvar_RegisterVariable (&gl_sh_lerpbatch);
 }
 
 // one program from a compiled blob; true when the library took it
@@ -106,6 +113,8 @@ void Sh_Init (void)
 	sh_turb_ok = 0;
 	sh_lerp = 0;
 	sh_lerp_ok = 0;
+	sh_lerp_on = 0;
+	sh_lerp_batch = 0;
 
 	if (R200ShadersBase || COM_CheckParm ("-noshaders"))
 		return;
@@ -153,6 +162,8 @@ void Sh_Shutdown (void)
 
 	sh_lerp_ok = 0;
 	sh_lerp = 0;
+	sh_lerp_on = 0;
+	sh_lerp_batch = 0;
 
 	sh_uwarp_ok = 0;
 	sh_underwater = 0;
@@ -164,6 +175,7 @@ void Sh_Shutdown (void)
 
 void Sh_BeginFrame (void)
 {
+	Sh_LerpBatch (0);	// never a program left on into a new frame
 	sh_underwater = sh_uwarp_ok && gl_shaders.value && gl_sh_underwater.value && !gl_fog.value;
 	sh_turb = sh_turb_ok && gl_shaders.value && gl_sh_turb.value && !gl_fog.value;
 	sh_lerp = sh_lerp_ok && gl_shaders.value && gl_sh_lerp.value && !gl_fog.value;
@@ -243,13 +255,46 @@ void Sh_LerpOn (float blend, const float *light)
 	l[2] = light[2];
 	l[3] = light[3];
 
+	if (sh_lerp_on)
+	{
+		// still on from the model before (Sh_LerpBatch): the parameters
+		// only -- a bind, even of the same program, makes RadeonGL send
+		// all of it again (VProg_Bind)
+		r2sProgramLocalParameter4fvARB (GL_VERTEX_PROGRAM_ARB, 0, k);
+		r2sProgramLocalParameter4fvARB (GL_VERTEX_PROGRAM_ARB, 1, l);
+		return;
+	}
+
 	r2sBindProgramARB (GL_VERTEX_PROGRAM_ARB, sh_alerp);
 	r2sProgramLocalParameter4fvARB (GL_VERTEX_PROGRAM_ARB, 0, k);
 	r2sProgramLocalParameter4fvARB (GL_VERTEX_PROGRAM_ARB, 1, l);
 	r2sEnable (GL_VERTEX_PROGRAM_ARB);
+	sh_lerp_on = 1;
 }
 
+// after a model's chunks: off, unless a batch keeps it for the next model
 void Sh_LerpOff (void)
 {
-	r2sDisable (GL_VERTEX_PROGRAM_ARB);
+	if (!sh_lerp_batch)
+		Sh_LerpFlush ();
+}
+
+// before any fixed-function draw inside a batch, and at its end
+void Sh_LerpFlush (void)
+{
+	if (sh_lerp_on)
+	{
+		r2sDisable (GL_VERTEX_PROGRAM_ARB);
+		sh_lerp_on = 0;
+	}
+}
+
+// around R_DrawEntitiesOnList's alias models and the view model: 1 keeps
+// the program on from one interpolated model to the next (gl_sh_lerpbatch)
+void Sh_LerpBatch (int on)
+{
+	sh_lerp_batch = on && gl_sh_lerpbatch.value;
+
+	if (!sh_lerp_batch)
+		Sh_LerpFlush ();
 }

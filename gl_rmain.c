@@ -2230,6 +2230,8 @@ static void GL_DrawAliasBatch (aliashdr_t *paliashdr, int pose1, int pose2, floa
 	if (lerp && sh_lerp && gl_smoothmodels.value && GL_DrawAliasLerpCard (paliashdr, pose1, pose2, blend))
 		return;
 
+	Sh_LerpFlush ();	// the 68k draws: no program left on by a batch
+
 	verts1 = (trivertx_t *)((byte *)paliashdr + paliashdr->posedata);
 	verts2 = verts1 + pose2 * paliashdr->poseverts;
 	verts1 += pose1 * paliashdr->poseverts;
@@ -3534,6 +3536,9 @@ placed:
 
 	glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
 
+	if (!paliashdr->numbatchchunks)
+		Sh_LerpFlush ();	// the old paths: the fixed function (Sh_LerpBatch)
+
 	if ( r_interpolations.value && clmodel->modhint != MOD_FLAME )
 		R_SetupAliasInterpolatedFrame (e->frame, paliashdr, e);
 
@@ -3557,6 +3562,8 @@ placed:
 	{
 		trace_t downtrace;
 		vec3_t	downmove;
+
+		Sh_LerpFlush ();	// the shadow: the fixed function (Sh_LerpBatch)
 
 		VectorCopy (e->origin, downmove);
 		downmove[2] -= 4096;
@@ -3794,6 +3801,11 @@ void R_DrawEntitiesOnList (int routine)
 
 		glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
 
+		// card effects step 4: the blending program stays on from one
+		// interpolated model to the next; every fixed-function draw in
+		// between switches it off first (Sh_LerpFlush)
+		Sh_LerpBatch (1);
+
 		for (i=0; i<cl_numvisedicts; i++)
 		{
 			currententity = cl_visedicts[i];
@@ -3836,6 +3848,8 @@ void R_DrawEntitiesOnList (int routine)
 			glDisable(GL_FOG); // hack : workaround for weapon bug with fog + varrays - Cowcat
 
 		R_DrawViewModel ();
+
+		Sh_LerpBatch (0);	// off before anything else draws
 
 		qgl_DisableArray();
 			

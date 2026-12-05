@@ -343,6 +343,36 @@ program at every activation, and since 978ec04 the fixed function's MVP
 after every disable), and a cheaper pack of new pairs (a keyed fast packer
 for the 36-byte layout in RadeonGL: hot path, A/B).
 
+#### Step 4, the card path pushed (2026-12-05 17:47-18:53, Hamiller)
+
+Two changes, each measured on its own, one binary (ab/GLQuake-cfx4b):
+- **gl_sh_lerpbatch 1** (GLQuake, default): the blending program stays on
+  from one interpolated model to the next and over the view model;
+  every fixed-function draw in between switches it off first
+  (Sh_LerpFlush: the 68k model path, models without batch chunks, the
+  shadows). While on, only the blend and the light go across (a bind,
+  even of the same program, makes RadeonGL send it all again).
+- **RadeonGL lerp-pack** (f75e83e, from tcl-flush): the 36-byte layout
+  packed straight through (arraylit.c PackXyzNArgbSt) instead of
+  Core_PackLit's Fetch per vertex.
+
+Picture check (null card, checker on, frames 300 and 600 of demo1: the
+weapon; a monster in a fight, torches): the program per model, batched,
+and batched on lerp-pack pixel-identical, 0 checker errors.
+
+| demo, 320x240 / 640x480 | off | the 68k | card, per model | card, batched | batched + lerp-pack |
+|---|---|---|---|---|---|
+| demo1 (s) | 28.05 | 29.50 (+5.2 %) | 29.95 (+6.8 %) | 29.70 (+5.9 %) | 29.25 (+4.3 %) |
+| demo2 (s) | 25.10 | 26.40 (+5.2 %) | 26.70 (+6.4 %) | 26.40 (+5.2 %) | 26.15 (+4.2 %) |
+
+The card path is now about 1 % cheaper than the 68k's; interpolation
+still costs ~4 %, so it stays off by default (the user's rule). ⚠
+lerp-pack measured GLQuake main (no interpolation, never reaches the new
+code) 0.78 % slower than 0.60 (six pads, all pairs slower or equal;
+tcl-flush alone +0.21 % +- 0.20 %): the code hunk grew 380 bytes more,
+the hot functions stayed in place -- a layout effect to settle before it
+can go anywhere (a direct A/B against tcl-flush, then a pad).
+
 ### Looks only (each off by default, chosen after steps 1 to 4)
 
 - **L1 Overbright** (`gl_overbright`): lightmaps built at half
