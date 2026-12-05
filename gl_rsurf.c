@@ -1838,6 +1838,9 @@ R_DrawWaterSurfaces
 ================
 */
 
+static qboolean R_QueueTurb (msurface_t *s);	// card effects, step 2 (below)
+static void R_FlushTurb (float alpha);
+
 qboolean alphapass; // this is for EmitWaterPolys/gl_warp.c - Cowcat 2017
 int r_facecull_water;	// EmitWaterPolys: the polygons are the world's (R_DrawWaterSurfaces), test them against r_facecull
 extern facecull_t r_facecull;	// below
@@ -1896,13 +1899,18 @@ void R_DrawWaterSurfaces (void)
 					}
 					break;
 				}
+				// the card warps it from its turb chunk (step 2), or the 68k as before
+				if (sh_turb && R_QueueTurb (s))
+					continue;
+
 				GL_Bind(s->texinfo->texture->gl_texturenum); // texture repeated, but few use no texsort - Cowcat 2019
 				r_facecull_water = r_facecull.active;
 				EmitWaterPolys (s);
 				r_facecull_water = 0;
 			}
 		}
-    
+
+		R_FlushTurb (wateralpha);
 		waterchain = NULL;
 	}
 
@@ -2156,8 +2164,58 @@ extern cvar_t	gl_cull, r_cullworld;	// gl_rmain.c
 extern const char *gl_extensions;	// gl_vidamiga.c
 static int		worldvachecked, worldvabad;
 
+/* 2026-12-05 (card effects, step 2): the world's turb surfaces -- water,
+ * lava, slime, teleporters -- in a static array of their own, one chunk per
+ * texture. EmitWaterPolys warps their texture coordinates on the 68k every
+ * frame and sends every polygon in immediate mode; with the card's warp
+ * (gl_shaders.c, sh_turb, turb.vp) a visible surface copies its triangles,
+ * built at load, onto its chunk's list, and the chunk is drawn locked under
+ * the static hint (R_DrawWaterSurfaces, R_FlushTurb). Only surfaces of the
+ * world itself (brush models draw theirs elsewhere) whose polygons fit one
+ * chunk; the rest stay on the 68k. */
+typedef struct
+{
+	float		*verts;		// its first vertex in turbva, VERTEXSIZE floats each
+	int		numverts;
+	texture_t	*base;		// its surfaces' texture
+	unsigned short	*fidx;		// every surface's triangles, built at load
+	int		nfidx;
+	unsigned short	*qidx;		// this frame's visible ones
+	int		nqidx;
+	int		next;		// 1 + the next queued chunk, 0 ends
+} turbchunk_t;
+
+static float		*turbva;
+static unsigned short	*turbvaidx;	// the chunks' full lists, then as much for the frame's
+static turbchunk_t	*turbchunks;
+static int		numturbchunks;
+static int		*turbvachunk;	// per surface of worldvamodel: 1 + its chunk, 0 none
+static int		*turbvafirst;	// its first index in its chunk's full list
+static int		*turbvacount;	// its number of indices
+static int		turbqueue;	// 1 + the first queued chunk, 0 none
+
+static void R_FreeTurbArray (void)
+{
+	free (turbva);
+	free (turbvaidx);
+	free (turbchunks);
+	free (turbvachunk);
+	free (turbvafirst);
+	free (turbvacount);
+	turbva = NULL;
+	turbvaidx = NULL;
+	turbchunks = NULL;
+	turbvachunk = NULL;
+	turbvafirst = NULL;
+	turbvacount = NULL;
+	numturbchunks = 0;
+	turbqueue = 0;
+}
+
 static void R_FreeWorldVertexArray (void)
 {
+	R_FreeTurbArray ();
+
 	if (worldvastatic)
 		glHint (GL_RGL_STATIC_ARRAYS_HINT, GL_FASTEST);	// its addresses may come back
 
@@ -2221,6 +2279,207 @@ void R_WorldVaReport (void)
 {
 	if (worldvacheck)
 		Con_Printf ("world vertex array check: %d polygons, %d different\n", worldvachecked, worldvabad);
+}
+
+static int R_TurbSurfaceVerts (msurface_t *s)
+{
+	glpoly_t	*p;
+	int		n = 0;
+
+	for (p = s->polys ; p ; p = p->next)
+		n += p->numverts;
+
+	return n;
+}
+
+static int R_TurbCompare (const void *a, const void *b)
+{
+	msurface_t	*s1, *s2;
+
+	s1 = worldvamodel->surfaces + *(const int *)a;
+	s2 = worldvamodel->surfaces + *(const int *)b;
+
+	if (s1->texinfo->texture != s2->texinfo->texture)
+		return (s1->texinfo->texture < s2->texinfo->texture) ? -1 : 1;
+
+	return *(const int *)a - *(const int *)b;	// the BSP's order
+}
+
+// at level load, from R_BuildWorldVertexArray (worldvamodel, worldvamodelof set)
+static void R_BuildTurbArray (model_t *m)
+{
+	int		*order;
+	int		i, k, n, total, totalidx, nv, sv;
+	turbchunk_t	*c;
+	msurface_t	*s;
+	glpoly_t	*p;
+
+	R_FreeTurbArray ();
+	order = malloc (m->numsurfaces * sizeof(int));
+	turbvachunk = calloc (m->numsurfaces, sizeof(int));
+	turbvafirst = malloc (m->numsurfaces * sizeof(int));
+	turbvacount = malloc (m->numsurfaces * sizeof(int));
+
+	if (!order || !turbvachunk || !turbvafirst || !turbvacount)
+		goto fail;
+
+	n = total = totalidx = 0;
+
+	for (i=0 ; i<m->numsurfaces ; i++)
+	{
+		s = m->surfaces + i;
+
+		if (!(s->flags & SURF_DRAWTURB) || !s->polys || worldvamodelof[i] != 0)
+			continue;
+
+		sv = R_TurbSurfaceVerts (s);
+
+		if (sv < 3 || sv > WORLDBATCH_MAX_VERTS)
+			continue;
+
+		order[n++] = i;
+		total += sv;
+
+		for (p = s->polys ; p ; p = p->next)
+			totalidx += (p->numverts - 2) * 3;
+	}
+
+	if (!n)
+		goto fail;
+
+	turbva = malloc (total * VERTEXSIZE * sizeof(float));
+	turbvaidx = malloc (totalidx * 2 * sizeof(unsigned short));
+	turbchunks = malloc (n * sizeof(turbchunk_t));
+
+	if (!turbva || !turbvaidx || !turbchunks)
+		goto fail;
+
+	qsort (order, n, sizeof(int), R_TurbCompare);
+
+	c = NULL;
+	nv = 0;
+
+	for (k=0 ; k<n ; k++)
+	{
+		s = m->surfaces + order[k];
+		sv = R_TurbSurfaceVerts (s);
+
+		if (!c || c->base != s->texinfo->texture || c->numverts + sv > WORLDBATCH_MAX_VERTS)
+		{
+			unsigned short	*ip = c ? c->fidx + c->nfidx : turbvaidx;	// right after the last list
+
+			c = &turbchunks[numturbchunks++];
+			c->verts = turbva + nv * VERTEXSIZE;
+			c->numverts = 0;
+			c->base = s->texinfo->texture;
+			c->fidx = ip;
+			c->nfidx = 0;
+			c->nqidx = 0;
+			c->next = 0;
+		}
+
+		turbvachunk[order[k]] = numturbchunks;
+		turbvafirst[order[k]] = c->nfidx;
+
+		for (p = s->polys ; p ; p = p->next)
+		{
+			int	j;
+
+			for (j=2 ; j<p->numverts ; j++)
+			{
+				c->fidx[c->nfidx++] = c->numverts;
+				c->fidx[c->nfidx++] = c->numverts + j - 1;
+				c->fidx[c->nfidx++] = c->numverts + j;
+			}
+
+			memcpy (c->verts + c->numverts * VERTEXSIZE, p->verts[0], p->numverts * VERTEXSIZE * sizeof(float));
+			c->numverts += p->numverts;
+			nv += p->numverts;
+		}
+
+		turbvacount[order[k]] = c->nfidx - turbvafirst[order[k]];
+	}
+
+	// each chunk's frame list: as long as its full list, totalidx further on
+	for (i=0 ; i<numturbchunks ; i++)
+		turbchunks[i].qidx = turbchunks[i].fidx + totalidx;
+
+	if (worldvacheck)
+		Con_Printf ("turb array: %d surfaces, %d vertices, %d chunks\n", n, total, numturbchunks);
+
+	free (order);
+	return;
+
+fail:
+	free (order);
+	R_FreeTurbArray ();
+}
+
+// a visible turb surface onto its chunk (R_DrawWaterSurfaces); false: no chunk
+static qboolean R_QueueTurb (msurface_t *s)
+{
+	turbchunk_t	*c;
+	int		i, b;
+
+	if (!turbva || s < worldvamodel->surfaces || s >= worldvamodel->surfaces + worldvamodel->numsurfaces)
+		return false;
+
+	i = s - worldvamodel->surfaces;
+	b = turbvachunk[i];
+
+	if (!b)
+		return false;
+
+	c = &turbchunks[b-1];
+
+	if (!c->nqidx)
+	{
+		c->next = turbqueue;
+		turbqueue = b;
+	}
+
+	memcpy (c->qidx + c->nqidx, c->fidx + turbvafirst[i], turbvacount[i] * sizeof(unsigned short));
+	c->nqidx += turbvacount[i];
+	return true;
+}
+
+// the queued turb chunks, warped on the card (turb.vp): R_DrawWaterSurfaces
+// has set the blend, the texture environment and the colour for alpha
+static void R_FlushTurb (float alpha)
+{
+	turbchunk_t	*c;
+	int		q;
+
+	if (!turbqueue)
+		return;
+
+	Sh_TurbOn (alpha);
+
+	// unit 1 draws nothing here (the world's batches turn it off after each
+	// draw and turn its coordinates on again before theirs)
+	glClientActiveTextureARB (GL_TEXTURE1_ARB);
+	glDisableClientState (GL_TEXTURE_COORD_ARRAY);
+	glClientActiveTextureARB (GL_TEXTURE0_ARB);
+	glEnableClientState (GL_VERTEX_ARRAY);
+	glEnableClientState (GL_TEXTURE_COORD_ARRAY);
+	glHint (GL_RGL_STATIC_ARRAYS_HINT, GL_NICEST);
+
+	for (q = turbqueue ; q ; q = c->next)
+	{
+		c = &turbchunks[q-1];
+
+		GL_Bind (c->base->gl_texturenum);
+		glVertexPointer (3, GL_FLOAT, VERTEXSIZE * sizeof(float), c->verts);
+		glTexCoordPointer (2, GL_FLOAT, VERTEXSIZE * sizeof(float), c->verts + 3);
+		glLockArrays (0, c->numverts);
+		glDrawElements (GL_TRIANGLES, c->nqidx, GL_UNSIGNED_SHORT, c->qidx);
+		glUnlockArrays ();
+		c->nqidx = 0;
+	}
+
+	glHint (GL_RGL_STATIC_ARRAYS_HINT, GL_DONT_CARE);
+	turbqueue = 0;
+	Sh_TurbOff ();
 }
 
 /*
@@ -2367,6 +2626,9 @@ static void R_BuildWorldVertexArray (model_t *m)
 	if (worldvacheck)
 		Con_Printf ("world vertex array: %d surfaces, %d vertices, %d chunks%s%s\n", n, total, numworldchunks,
 			worldvastatic ? ", static arrays" : "", worldvawhole ? ", whole chunks" : "");
+
+	if (worldvastatic)
+		R_BuildTurbArray (m);
 
 	return;
 

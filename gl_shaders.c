@@ -6,6 +6,10 @@
  * 2026-12-05, step 1: the underwater warp (r_waterwarp 1). Submerged
  * surfaces sit in static world chunks of their own (gl_rsurf.c); uwarp.vp
  * moves their vertices on the card, so the 68k neither warps nor sends them.
+ * Step 2: the warp of water, lava, slime and teleporters. The world's turb
+ * surfaces sit in a static array of their own (gl_rsurf.c); turb.vp computes
+ * their texture coordinates on the card (EmitWaterPolys did it on the 68k
+ * and sent every polygon in immediate mode).
  *
  * The library is opened after the context exists, from the task that draws,
  * and closed before the context goes (lib/r2s/README.md in RadeonGL). Any
@@ -15,7 +19,8 @@
  * cvars (saved in config.cfg):
  *   gl_shaders        1  all card effects (0: the 68k paths)
  *   gl_sh_underwater  1  the underwater warp
- * With gl_fog on the warp stays on the 68k: uwarp.vp writes no fog factor.
+ *   gl_sh_turb        1  water, lava, slime, teleporters
+ * With gl_fog on both stay on the 68k: the programs write no fog factor.
  */
 
 #include "quakedef.h"
@@ -26,23 +31,29 @@
 #include <r200shaders.h>
 
 #include "shaders/uwarp_rvp.h"
+#include "shaders/turb_rvp.h"
 
 struct Library	*R200ShadersBase;
 
 cvar_t	gl_shaders = {"gl_shaders", "1", true};
 cvar_t	gl_sh_underwater = {"gl_sh_underwater", "1", true};
+cvar_t	gl_sh_turb = {"gl_sh_turb", "1", true};
 
 extern cvar_t	gl_fog;		// gl_fog.c
 
 int		sh_underwater;
+int		sh_turb;
 
 static ULONG	sh_uwarp;	// the program object, 0: none
 static int	sh_uwarp_ok;	// loaded and accepted
+static ULONG	sh_turbp;	// turb.vp
+static int	sh_turb_ok;
 
 void Sh_RegisterCvars (void)
 {
 	Cvar_RegisterVariable (&gl_shaders);
 	Cvar_RegisterVariable (&gl_sh_underwater);
+	Cvar_RegisterVariable (&gl_sh_turb);
 }
 
 // one program from a compiled blob; true when the library took it
@@ -77,6 +88,8 @@ void Sh_Init (void)
 {
 	sh_underwater = 0;
 	sh_uwarp_ok = 0;
+	sh_turb = 0;
+	sh_turb_ok = 0;
 
 	if (R200ShadersBase || COM_CheckParm ("-noshaders"))
 		return;
@@ -90,8 +103,10 @@ void Sh_Init (void)
 	}
 
 	sh_uwarp_ok = Sh_LoadProgram (&sh_uwarp, UWARP_RVP, sizeof(UWARP_RVP), "uwarp.vp");
-	Con_Printf ("card effects: %s %d.%d%s\n", R200SHADERS_NAME, R200ShadersBase->lib_Version,
-		R200ShadersBase->lib_Revision, sh_uwarp_ok ? ", underwater warp" : "");
+	sh_turb_ok = Sh_LoadProgram (&sh_turbp, TURB_RVP, sizeof(TURB_RVP), "turb.vp");
+	Con_Printf ("card effects: %s %d.%d%s%s\n", R200SHADERS_NAME, R200ShadersBase->lib_Version,
+		R200ShadersBase->lib_Revision, sh_uwarp_ok ? ", underwater warp" : "",
+		sh_turb_ok ? ", water warp" : "");
 }
 
 void Sh_Shutdown (void)
@@ -99,15 +114,24 @@ void Sh_Shutdown (void)
 	if (!R200ShadersBase)
 		return;
 
+	r2sDisable (GL_VERTEX_PROGRAM_ARB);
+
 	if (sh_uwarp)
 	{
-		r2sDisable (GL_VERTEX_PROGRAM_ARB);
 		r2sDeleteProgramsARB (1, &sh_uwarp);
 		sh_uwarp = 0;
 	}
 
+	if (sh_turbp)
+	{
+		r2sDeleteProgramsARB (1, &sh_turbp);
+		sh_turbp = 0;
+	}
+
 	sh_uwarp_ok = 0;
 	sh_underwater = 0;
+	sh_turb_ok = 0;
+	sh_turb = 0;
 	CloseLibrary (R200ShadersBase);
 	R200ShadersBase = NULL;
 }
@@ -115,17 +139,25 @@ void Sh_Shutdown (void)
 void Sh_BeginFrame (void)
 {
 	sh_underwater = sh_uwarp_ok && gl_shaders.value && gl_sh_underwater.value && !gl_fog.value;
+	sh_turb = sh_turb_ok && gl_shaders.value && gl_sh_turb.value && !gl_fog.value;
+}
+
+// realtime wrapped to [0, 2 pi): the sines repeat, and a wrapped angle keeps
+// a float's precision after hours of play (no fmod: libnix sends it to a
+// math library)
+static FLOAT Sh_Time (void)
+{
+	double	turns;
+
+	turns = realtime * (1.0 / (2.0 * M_PI));
+	return (FLOAT) ((turns - (double) (long) turns) * (2.0 * M_PI));
 }
 
 void Sh_UnderwaterOn (void)
 {
 	FLOAT	k[4];
-	double	turns;
 
-	// the sine repeats every 2 pi: wrapped, the angle keeps a float's
-	// precision (no fmod: libnix sends it to a math library)
-	turns = realtime * (1.0 / (2.0 * M_PI));
-	k[0] = (FLOAT) ((turns - (double) (long) turns) * (2.0 * M_PI));
+	k[0] = Sh_Time ();
 	k[1] = k[2] = k[3] = 0.0f;
 
 	r2sBindProgramARB (GL_VERTEX_PROGRAM_ARB, sh_uwarp);
@@ -134,6 +166,27 @@ void Sh_UnderwaterOn (void)
 }
 
 void Sh_UnderwaterOff (void)
+{
+	r2sDisable (GL_VERTEX_PROGRAM_ARB);
+}
+
+void Sh_TurbOn (float alpha)
+{
+	FLOAT	k[4];
+	FLOAT	col[4];
+
+	k[0] = Sh_Time ();
+	k[1] = k[2] = k[3] = 0.0f;
+	col[0] = col[1] = col[2] = 1.0f;	// the colour R_DrawWaterSurfaces sets (glColor4f)
+	col[3] = alpha;
+
+	r2sBindProgramARB (GL_VERTEX_PROGRAM_ARB, sh_turbp);
+	r2sProgramLocalParameter4fvARB (GL_VERTEX_PROGRAM_ARB, 0, k);
+	r2sProgramLocalParameter4fvARB (GL_VERTEX_PROGRAM_ARB, 1, col);
+	r2sEnable (GL_VERTEX_PROGRAM_ARB);
+}
+
+void Sh_TurbOff (void)
 {
 	r2sDisable (GL_VERTEX_PROGRAM_ARB);
 }

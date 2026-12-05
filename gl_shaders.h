@@ -19,4 +19,9 @@ extern int	sh_underwater;	// this frame: the card warps submerged chunks
 void Sh_UnderwaterOn (void);	// around the submerged chunks (R_FlushWorldBatches)
 void Sh_UnderwaterOff (void);
 
+// step 2: the warp of water, lava, slime and teleporters (EmitWaterPolys)
+extern int	sh_turb;	// this frame: the card warps the world's turb chunks
+void Sh_TurbOn (float alpha);	// around the turb chunks (R_DrawWaterSurfaces)
+void Sh_TurbOff (void);
+
 #endif

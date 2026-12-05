@@ -1,0 +1,58 @@
+!!ARBvp1.0
+# turb.vp -- the warp of GLQuake's water, lava, slime and teleporters
+# (EmitWaterPolys) on the R200, for the world's turb surfaces in their static
+# chunks (gl_rsurf.c). The 68k path it replaces:
+#
+#   s = (os + 8 sin(ot / 8 + realtime)) / 64
+#   t = (ot + 8 sin(os / 8 + realtime)) / 64
+#
+# (os, ot: the surface's texture coordinates in texels; the 68k looks the
+# sine up in a table of 256 steps, turbsin; here it is computed: the same
+# ripple, only smoother). The sines as in uwarp.vp: f = frac(angle / 2pi +
+# 1/2), u = 2f - 1, s = 4u(1 - |u|), then s + 0.225 (s|s| - s), within 0.0011
+# of the sine -- under a fiftieth of a texel at the amplitude of 8.
+#
+# Inputs:      vertex.position, vertex.texcoord[0] (os, ot)
+# Parameters:  program.local[0].x  realtime wrapped to [0, 2pi)
+#              program.local[1]    the colour, (1, 1, 1, r_wateralpha)
+
+ATTRIB p      = vertex.position;
+ATTRIB st     = vertex.texcoord[0];
+PARAM  k      = program.local[0];
+PARAM  col    = program.local[1];
+PARAM  mvp[4] = { state.matrix.mvp };
+PARAM  c0     = { 0.125, 0.159154943, 0.5, 8.0 };   # 1/8, 1/2pi, 1/2, amplitude
+PARAM  c1     = { 2.0, -1.0, 4.0, 0.225 };          # 2, -1, 4, the refining weight
+PARAM  c2     = { 1.0, 0.015625, 0.0, 1.0 };        # 1, 1/64
+TEMP   a, w, s, q;
+
+# the angles: (ot, os) / 8 + time, in turns plus one half (all four lanes
+# written: a lane read before it was written is garbage on the card)
+MAD a, st.yxyx, c0.x, k.x;
+MAD a, a, c0.y, c0.z;
+FRC a, a;
+MAD a, a, c1.x, c1.y;           # u in [-1, 1)
+
+# s = 4u(1 - |u|)
+ABS w, a;
+SUB w, c2.x, w;
+MUL s, a, w;
+MUL s, s, c1.z;
+
+# s = s + 0.225 * (s|s| - s)
+ABS w, s;
+MAD w, s, w, -s;
+MAD s, w, c1.w, s;
+
+# (os + 8 sin(ot..), ot + 8 sin(os..)) / 64
+MAD q, s, c0.w, st.xyxy;
+MUL q, q, c2.y;
+
+DPH result.position.x, p, mvp[0];
+DPH result.position.y, p, mvp[1];
+DPH result.position.z, p, mvp[2];
+DPH result.position.w, p, mvp[3];
+
+SWZ result.texcoord[0], q, x, y, 0, 1;
+MOV result.color, col;
+END
