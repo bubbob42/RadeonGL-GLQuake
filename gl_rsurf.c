@@ -2282,6 +2282,8 @@ void R_WorldVaReport (void)
 		Con_Printf ("world vertex array check: %d polygons, %d different\n", worldvachecked, worldvabad);
 }
 
+extern cvar_t	gl_subdivide_size;	// gl_model.c
+
 static int R_TurbSurfaceVerts (msurface_t *s)
 {
 	glpoly_t	*p;
@@ -2310,7 +2312,7 @@ static int R_TurbCompare (const void *a, const void *b)
 static void R_BuildTurbArray (model_t *m)
 {
 	int		*order;
-	int		i, k, n, total, totalidx, nv, sv;
+	int		i, k, n, total, totalidx, nv, sv, skipped;
 	turbchunk_t	*c;
 	msurface_t	*s;
 	glpoly_t	*p;
@@ -2325,6 +2327,7 @@ static void R_BuildTurbArray (model_t *m)
 		goto fail;
 
 	n = total = totalidx = 0;
+	skipped = 0;
 
 	for (i=0 ; i<m->numsurfaces ; i++)
 	{
@@ -2336,7 +2339,10 @@ static void R_BuildTurbArray (model_t *m)
 		sv = R_TurbSurfaceVerts (s);
 
 		if (sv < 3 || sv > WORLDBATCH_MAX_VERTS)
+		{
+			skipped++;		// stays on the 68k (EmitWaterPolys)
 			continue;
+		}
 
 		order[n++] = i;
 		total += sv;
@@ -2406,7 +2412,8 @@ static void R_BuildTurbArray (model_t *m)
 		turbchunks[i].qidx = turbchunks[i].fidx + totalidx;
 
 	if (worldvacheck)
-		Con_Printf ("turb array: %d surfaces, %d vertices, %d chunks\n", n, total, numturbchunks);
+		Con_Printf ("turb array: %d surfaces, %d vertices, %d chunks (gl_subdivide_size %d; %d surfaces too big, on the 68k)\n",
+			n, total, numturbchunks, (int) gl_subdivide_size.value, skipped);
 
 	free (order);
 	return;

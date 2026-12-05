@@ -20,6 +20,8 @@
  *   gl_shaders        1  all card effects (0: the 68k paths)
  *   gl_sh_underwater  1  the underwater warp
  *   gl_sh_turb        1  water, lava, slime, teleporters
+ *   gl_sh_turbsize  256  their subdivision while the card warps them (at
+ *                        map load; gl_subdivide_size, 1024, otherwise)
  * With gl_fog on both stay on the 68k: the programs write no fog factor.
  */
 
@@ -38,6 +40,7 @@ struct Library	*R200ShadersBase;
 cvar_t	gl_shaders = {"gl_shaders", "1", true};
 cvar_t	gl_sh_underwater = {"gl_sh_underwater", "1", true};
 cvar_t	gl_sh_turb = {"gl_sh_turb", "1", true};
+cvar_t	gl_sh_turbsize = {"gl_sh_turbsize", "256", true};
 
 extern cvar_t	gl_fog;		// gl_fog.c
 
@@ -54,6 +57,7 @@ void Sh_RegisterCvars (void)
 	Cvar_RegisterVariable (&gl_shaders);
 	Cvar_RegisterVariable (&gl_sh_underwater);
 	Cvar_RegisterVariable (&gl_sh_turb);
+	Cvar_RegisterVariable (&gl_sh_turbsize);
 }
 
 // one program from a compiled blob; true when the library took it
@@ -189,4 +193,17 @@ void Sh_TurbOn (float alpha)
 void Sh_TurbOff (void)
 {
 	r2sDisable (GL_VERTEX_PROGRAM_ARB);
+}
+
+/* At map load (GL_SubdivideSurface): will the card warp the water? Then it
+ * is subdivided by gl_sh_turbsize. Switched off later, the 68k draws that
+ * finer water until the next map. */
+int Sh_TurbAtLoad (void)
+{
+	return sh_turb_ok && gl_shaders.value && gl_sh_turb.value && !gl_fog.value;
+}
+
+float Sh_TurbSubdivide (void)
+{
+	return gl_sh_turbsize.value;
 }

@@ -23,5 +23,7 @@ void Sh_UnderwaterOff (void);
 extern int	sh_turb;	// this frame: the card warps the world's turb chunks
 void Sh_TurbOn (float alpha);	// around the turb chunks (R_DrawWaterSurfaces)
 void Sh_TurbOff (void);
+int Sh_TurbAtLoad (void);	// at map load: the card will warp the water
+float Sh_TurbSubdivide (void);	// ... and subdivides it this finely (gl_sh_turbsize)
 
 #endif

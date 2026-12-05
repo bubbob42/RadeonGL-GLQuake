@@ -236,6 +236,30 @@ A = step 1 (750110e), B = step 2, Hamiller, RadeonGL 0.60:
 - Step 2's own value is now the finer ripple (gl_subdivide_size 128/256 on
   the card path), the next test.
 
+#### Step 2b, measured (2026-12-05 13:46-14:20): the finer ripple, 256
+
+GLQuake step 2 on RadeonGL tcl-flush (docs/hw/a4000d/ab_cfx2b.sh). The water
+at each gl_subdivide_size (null card, -worldvacheck; every surface fits a
+chunk, none falls back to the 68k):
+
+| | 1024 | 256 | 128 |
+|---|---|---|---|
+| demo1 water | 832 vertices, 2 chunks | 1160, 3 | 1888, 3 |
+| demo2 water | 1638 vertices, 4 chunks | 2344, 4 | 3448, 5 |
+| demo2 640 x 480 | 39.6, 39.6 fps | 39.5, 39.4 (-0.4 %) | 39.0, 39.1 (-1.4 %) |
+| demo1 320 x 240 | 34.3, 34.5 fps | 34.6, 34.6 (+0.6 %) | 34.3, 34.5 (0) |
+
+(the sky was subdivided the same way in these runs.) **256 is no slower;
+128 costs 1.4 % in demo2.** By the user's decision 256 is now the card
+path's default: `gl_sh_turbsize 256` subdivides the water only, and only
+when the card will warp it at map load; the sky and the 68k's water keep
+gl_subdivide_size (1024). Checked: demo2's water 2344 vertices with the sky
+at 1024, demo2 39.6 fps, demo1 34.2 (one run each), no hang. A still frame
+cannot show the gain (the ripple's phase follows each run's realtime): it
+is in motion -- across a huge polygon the per-vertex warp slides the
+texture linearly, smaller polygons wobble it locally, as GLQuake's
+original 64-unit water does.
+
 ### Step 3: the sky on the card (`gl_sh_sky`)
 
 - **Program** `sky.vp`, about 9 instructions:

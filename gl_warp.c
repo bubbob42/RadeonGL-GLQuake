@@ -20,6 +20,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 // gl_warp.c -- sky and water polygons
 
 #include "quakedef.h"
+#include "gl_shaders.h"
 #include "r_facecull.h"
 
 #include <mgl/mglmacros.h>
@@ -53,6 +54,7 @@ float speedscale;	// for top sky and bottom sky
 msurface_t  *warpface;
 
 extern cvar_t gl_subdivide_size;
+static float	subdivide_size;	// this surface's (GL_SubdivideSurface)
 
 void BoundPoly (int numverts, float *verts, vec3_t mins, vec3_t maxs)
 {
@@ -95,7 +97,7 @@ void SubdividePolygon (int numverts, float *verts)
 	for (i=0 ; i<3 ; i++)
 	{
 		m = (mins[i] + maxs[i]) * 0.5;
-		m = gl_subdivide_size.value * floor (m/gl_subdivide_size.value + 0.5);
+		m = subdivide_size * floor (m/subdivide_size + 0.5);
 
 		if (maxs[i] - m < 8)
 			continue;
@@ -205,6 +207,19 @@ void GL_SubdivideSurface (msurface_t *fa)
 		VectorCopy (vec, verts[numverts]);
 		numverts++;
 	}
+
+	/* 2026-12-05 (card effects, step 2b): water, lava, slime and teleporters
+	 * finer when the card warps them (gl_sh_turbsize, 256: GLQuake's visible
+	 * ripple back, at the cost of vertices on the card -- MEASURED no slower,
+	 * demo2 -0.4 %, demo1 +0.6 %); the sky and the 68k's water keep
+	 * gl_subdivide_size */
+	subdivide_size = gl_subdivide_size.value;
+
+	if ((fa->flags & SURF_DRAWTURB) && Sh_TurbAtLoad ())
+		subdivide_size = Sh_TurbSubdivide ();
+
+	if (subdivide_size < 16)
+		subdivide_size = 16;
 
 	SubdividePolygon (numverts, verts[0]);
 }
