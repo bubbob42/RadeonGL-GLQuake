@@ -360,3 +360,8 @@ when the library opened; otherwise one line says "card effects  n/a":
 - Water mesh: **the finer subdivision (128 or 256) becomes the card path's
   default if its A/B is no slower**; the 68k path keeps 1024.
 - Next: **step 0 (the profile), then step 1.**
+- 2026-12-05 11:03, after step 1: **next is step 2** (water, lava, slime);
+  **step 3 (the sky) is dropped** -- the profile puts the sky under 0.4 % of
+  every demo's frame. Step 2 branches from step 1 (`shaders-turb` from
+  `shaders-underwater`: it needs gl_shaders.c); its A/B compares against the
+  step 1 build.
