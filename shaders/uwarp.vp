@@ -1,0 +1,62 @@
+!!ARBvp1.0
+# uwarp.vp -- GLQuake's underwater warp (r_waterwarp 1) on the R200, for the
+# submerged surfaces of the static world chunks (gl_rsurf.c). The 68k path it
+# replaces (R_DrawUnderwaterQueued, DrawGLWaterPoly):
+#
+#   temp = sin(z * 0.05 + realtime)
+#   x'   = x + 8 * sin(y * 0.05 + realtime) * temp
+#   y'   = y + 8 * sin(x * 0.05 + realtime) * temp
+#   z'   = z
+#
+# The vertex engine has no sine: the three come from one polynomial on all
+# three components at once. With f = frac(angle / 2pi + 1/2) and u = 2f - 1,
+# pi * u is the angle less whole turns, and
+#   sin(pi * u) ~ s = 4u(1 - |u|),  then  s + 0.225 * (s|s| - s)
+# (the parabola and one refining step: within 0.0011 of the sine, measured on
+# the host; the warp, 8 times a product of two sines, within 0.018 of a world
+# unit).
+#
+# Inputs:      vertex.position, vertex.texcoord[0] (the surface texture),
+#              vertex.texcoord[1] (the lightmap page)
+# Parameters:  program.local[0].x  realtime wrapped to [0, 2pi) (the sine
+#              repeats; a float keeps its precision after hours of play)
+
+ATTRIB p      = vertex.position;
+PARAM  k      = program.local[0];
+PARAM  mvp[4] = { state.matrix.mvp };
+PARAM  c0     = { 0.05, 0.159154943, 0.5, 8.0 };    # warp scale, 1/2pi, 1/2, amplitude
+PARAM  c1     = { 2.0, -1.0, 4.0, 0.225 };          # 2, -1, 4, the refining weight
+PARAM  c2     = { 1.0, 0.0, 0.0, 1.0 };
+TEMP   a, w, s, q;
+
+# the three angles: (y, x, z) * 0.05 + time, in turns plus one half (all four
+# lanes written: a lane read before it was written is garbage on the card)
+MAD a, p.yxzz, c0.x, k.x;
+MAD a, a, c0.y, c0.z;
+FRC a, a;
+MAD a, a, c1.x, c1.y;           # u in [-1, 1)
+
+# s = 4u(1 - |u|)
+ABS w, a;
+SUB w, c2.x, w;
+MUL s, a, w;
+MUL s, s, c1.z;
+
+# s = s + 0.225 * (s|s| - s)
+ABS w, s;
+MAD w, s, w, -s;
+MAD s, w, c1.w, s;
+
+# x + 8 sin(y..) sin(z..), y + 8 sin(x..) sin(z..), z unchanged
+MOV q.zw, p.zzzw;                # first: the MAD below reads all of q
+MUL q.xy, s, s.z;
+MAD q.xy, q, c0.w, p;
+
+DPH result.position.x, q, mvp[0];
+DPH result.position.y, q, mvp[1];
+DPH result.position.z, q, mvp[2];
+DPH result.position.w, q, mvp[3];
+
+SWZ result.texcoord[0], vertex.texcoord[0], x, y, 0, 1;
+SWZ result.texcoord[1], vertex.texcoord[1], x, y, 0, 1;
+END

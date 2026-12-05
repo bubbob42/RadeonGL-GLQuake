@@ -25,6 +25,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 
 #include "quakedef.h"
+#include "gl_shaders.h"
 
 #include <mgl/mglmacros.h>
 
@@ -3773,6 +3774,7 @@ void R_SetupFrame (void)
 		r_fullbright.value = 0;
 
 	r_dowarp = (r_waterwarp.value != 0); // r_waterwarp switch enable by SuRgEoN
+	Sh_BeginFrame ();	// card effects: the cvars, once a frame (gl_shaders.c)
 
 	R_AnimateLight ();
 
