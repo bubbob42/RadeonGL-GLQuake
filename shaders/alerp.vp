@@ -1,0 +1,48 @@
+!!ARBvp1.0
+# alerp.vp -- GLQuake's model frame interpolation (r_interpolations 1) on the
+# R200, for GL_DrawAliasBatch's chunks (gl_rmain.c). The 68k path it replaces
+# (gl_aliasfill.h, lerp):
+#
+#   position = pose1 + blend * (pose2 - pose1)      (trivertx bytes, the
+#                                                    model matrix scales)
+#   colour   = min(shadedots[pose1's normal] * shadelight, 255) / 255
+#              (with .lit colours lightcolor[r,g,b] for shadelight), alpha
+#
+# The poses do not change, the blend does: both poses sit in one array that
+# RadeonGL keeps on the card (the model fill cache keyed by both poses), and
+# only the blend and the light go across per draw.
+#
+# Inputs:      vertex.position  pose 1 (x, y, z as floats)
+#              vertex.normal    pose 2 (the normal slot carries it)
+#              vertex.color     x: pose 1's shadedots / 2 (one byte: 0..2)
+#              vertex.texcoord[0]
+# Parameters:  program.local[0].x  the blend (0: pose 1, 1: pose 2)
+#              program.local[1]    rgb: 2 x shadelight / 255 (or 2 x
+#                                  lightcolor / 255), a: the alpha
+
+ATTRIB pa     = vertex.position;
+ATTRIB pb     = vertex.normal;
+ATTRIB shade  = vertex.color;
+PARAM  k      = program.local[0];
+PARAM  light  = program.local[1];
+PARAM  mvp[4] = { state.matrix.mvp };
+PARAM  one    = { 1.0, 1.0, 1.0, 1.0 };
+TEMP   p, c;
+
+# pose1 + blend * (pose2 - pose1), all four lanes (a lane read before it was
+# written is garbage on the card); DPH supplies the w of 1
+SUB p, pb, pa;
+MAD p, p, k.x, pa;
+DPH result.position.x, p, mvp[0];
+DPH result.position.y, p, mvp[1];
+DPH result.position.z, p, mvp[2];
+DPH result.position.w, p, mvp[3];
+
+# the colour: shade x light, clamped; the alpha from the parameter
+MUL c, shade.xxxx, light;
+MIN c, c, one;
+MOV c.w, light.w;
+MOV result.color, c;
+
+SWZ result.texcoord[0], vertex.texcoord[0], x, y, 0, 1;
+END

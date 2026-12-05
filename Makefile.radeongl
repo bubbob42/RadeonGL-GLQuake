@@ -125,7 +125,9 @@ $(QSRC)/shaders/uwarp_rvp.h: $(QSRC)/shaders/uwarp.vp
 	python3 tools/vpcompile.py $< -o $@ --c-array UWARP_RVP
 $(QSRC)/shaders/turb_rvp.h: $(QSRC)/shaders/turb.vp
 	python3 tools/vpcompile.py $< -o $@ --c-array TURB_RVP
-$(QOBJ)/gl_shaders.o: $(QSRC)/shaders/uwarp_rvp.h $(QSRC)/shaders/turb_rvp.h
+$(QSRC)/shaders/alerp_rvp.h: $(QSRC)/shaders/alerp.vp
+	python3 tools/vpcompile.py $< -o $@ --c-array ALERP_RVP
+$(QOBJ)/gl_shaders.o: $(QSRC)/shaders/uwarp_rvp.h $(QSRC)/shaders/turb_rvp.h $(QSRC)/shaders/alerp_rvp.h
 $(QOBJ)/gl_shaders.o $(QOBJ)/gl_rsurf.o $(QOBJ)/gl_rmain.o $(QOBJ)/gl_rmisc.o \
     $(QOBJ)/gl_vidamiga.o $(QOBJ)/gl_warp.o: $(QSRC)/gl_shaders.h
 

@@ -1808,10 +1808,13 @@ static ULONG		mfc_tag;
 static int		mfc_on = -1;
 static int		mfc_verts;		// the ring's size
 
+static void MFL_Clear (void);	// card effects, step 4 (below)
+
 void R_ClearModelFillCache (void)
 {
 	mfc_head = mfc_n = mfc_pos = 0;
 	memset (mfc_slot, 0, sizeof(mfc_slot));
+	MFL_Clear ();
 }
 
 static unsigned MFC_Hash (aliashdr_t *hdr, int chunk, int pose, unsigned sl, float *sd, ULONG a)
@@ -1924,6 +1927,279 @@ static mfcentry_t *MFC_Add (aliashdr_t *hdr, int chunk, int pose, unsigned sl, f
 	return e;
 }
 
+
+/*
+=============
+The interpolated model fill cache (card effects step 4, 2026-12-05)
+
+With the card blending the poses (gl_shaders.c, sh_lerp, alerp.vp) an
+interpolated frame no longer changes its vertices: a chunk's records hold
+pose 1 (position), pose 2 (in the normal) and pose 1's shade (shadedots / 2
+in the colour's bytes), keyed by model, chunk, the two poses and shadedots;
+the blend, the light and the alpha go across as the program's parameters.
+The same queue and ring as the model fill cache above, records of 36 bytes,
+drawn under the static hint with a tag of their own.
+=============
+*/
+typedef struct
+{
+	float		x, y, z;	// pose 1
+	float		nx, ny, nz;	// pose 2
+	ULONG		c;		// ARGB: pose 1's shadedots / 2 in r, g and b
+	float		s, t;
+} qglalerp_t;
+
+#define MFL_VERTS	32768		// records (1.1 MB; a third when that is not to be had)
+
+static qglalerp_t	*mfl_ring;
+static mfcentry_t	mfl_q[MFC_QUEUE];
+static int		mfl_head, mfl_n, mfl_pos;
+static short		mfl_slot[MFC_SLOTS];
+static int		mfl_on = -1;
+static int		mfl_verts;
+
+static void MFL_Clear (void)
+{
+	mfl_head = mfl_n = mfl_pos = 0;
+	memset (mfl_slot, 0, sizeof(mfl_slot));
+}
+
+// pose 2 goes where the model fill cache keeps shadelight's bits
+static mfcentry_t *MFL_Find (aliashdr_t *hdr, int chunk, int pose1, int pose2, float *sd)
+{
+	unsigned	s;
+	int		i, q;
+	mfcentry_t	*e;
+
+	s = MFC_Hash (hdr, chunk, pose1, (unsigned) pose2, sd, 0);
+
+	for (i=0 ; i<MFC_PROBE ; i++)
+	{
+		q = mfl_slot[(s + i) & (MFC_SLOTS - 1)];
+
+		if (q)
+		{
+			e = &mfl_q[q - 1];
+
+			if (e->hdr == hdr && e->chunk == chunk && e->pose == pose1 && e->sl == (unsigned) pose2
+				&& e->sd == sd)
+				return e;
+		}
+	}
+
+	return NULL;
+}
+
+static void MFL_Pop (void)
+{
+	mfcentry_t	*e;
+
+	e = &mfl_q[mfl_head];
+
+	if (mfl_slot[e->slot] == mfl_head + 1)
+		mfl_slot[e->slot] = 0;
+
+	mfl_head = (mfl_head + 1) % MFC_QUEUE;
+	mfl_n--;
+}
+
+static mfcentry_t *MFL_Add (aliashdr_t *hdr, int chunk, int pose1, int pose2, float *sd, int count)
+{
+	int		start, i, q, t;
+	unsigned	s;
+	mfcentry_t	*e;
+
+	if (count > mfl_verts / 4)
+		return NULL;
+
+	start = mfl_pos;
+
+	if (start + count > mfl_verts)
+	{
+		while (mfl_n > 0 && mfl_q[mfl_head].pos >= start)
+			MFL_Pop ();
+
+		start = 0;
+	}
+
+	while (mfl_n > 0 && mfl_q[mfl_head].pos < start + count && mfl_q[mfl_head].pos + mfl_q[mfl_head].count > start)
+		MFL_Pop ();
+
+	if (mfl_n == MFC_QUEUE)
+		MFL_Pop ();
+
+	q = (mfl_head + mfl_n) % MFC_QUEUE;
+	e = &mfl_q[q];
+	e->hdr = hdr;
+	e->chunk = chunk;
+	e->pose = pose1;
+	e->sl = (unsigned) pose2;
+	e->sd = sd;
+	e->a = 0;
+	e->pos = start;
+	e->count = count;
+	e->tag = ++mfc_tag;
+
+	s = MFC_Hash (hdr, chunk, pose1, (unsigned) pose2, sd, 0);
+	e->slot = s;
+
+	for (i=0 ; i<MFC_PROBE ; i++)
+	{
+		t = (s + i) & (MFC_SLOTS - 1);
+
+		if (!mfl_slot[t])
+		{
+			e->slot = t;
+			break;
+		}
+	}
+
+	mfl_slot[e->slot] = (short) (q + 1);
+	mfl_n++;
+	mfl_pos = start + count;
+	return e;
+}
+
+static void GL_AliasFillLerp (qglalerp_t *r, int numverts, short *bv, float *st, trivertx_t *verts1, trivertx_t *verts2)
+{
+	int	i;
+
+	for (i=0 ; i<numverts ; i++, r++, st += 2)
+	{
+		trivertx_t	*v1 = verts1 + bv[i];
+		trivertx_t	*v2 = verts2 + bv[i];
+		ULONG		sh;
+
+		r->x = v1->v[0];
+		r->y = v1->v[1];
+		r->z = v1->v[2];
+		r->nx = v2->v[0];
+		r->ny = v2->v[1];
+		r->nz = v2->v[2];
+
+		// lit from pose 1's normal, as the 68k's fill (shadedots < 2)
+		sh = (ULONG) (shadedots[v1->lightnormalindex] * 127.5f);
+
+		if (sh > 255)
+			sh = 255;
+
+		r->c = 0xFF000000 | (sh << 16) | (sh << 8) | sh;
+		r->s = st[0];
+		r->t = st[1];
+	}
+}
+
+/* An interpolated frame on the card (gl_shaders.c, alerp.vp); false: the
+ * 68k draws it (no cache, a chunk too big to keep) */
+static qboolean GL_DrawAliasLerpCard (aliashdr_t *paliashdr, int pose1, int pose2, float blend)
+{
+	trivertx_t		*verts1, *verts2;
+	aliasbatchchunk_t	*chunk;
+	short			*bverts;
+	float			*bst;
+	unsigned short		*bindexes;
+	float			light[4];
+	int			c;
+
+	if (mfl_on < 0)
+	{
+		mfl_on = qgl_rgl24 > 0 && gl_extensions && strstr (gl_extensions, "GL_RGL_arrays_tag")
+			&& strstr (gl_extensions, "GL_RGL_static_arrays") && !COM_CheckParm ("-nomfc");
+
+		if (mfl_on)
+		{
+			mfl_verts = MFL_VERTS;
+			mfl_ring = malloc (sizeof(qglalerp_t) * mfl_verts);
+
+			if (!mfl_ring)
+			{
+				mfl_verts = MFL_VERTS / 3;
+				mfl_ring = malloc (sizeof(qglalerp_t) * mfl_verts);
+			}
+
+			mfl_on = mfl_ring != NULL;
+			MFL_Clear ();
+		}
+	}
+
+	if (!mfl_on)
+		return false;
+
+	chunk = (aliasbatchchunk_t *)((byte *)paliashdr + paliashdr->batchchunks);
+
+	for (c=0 ; c<paliashdr->numbatchchunks ; c++)
+		if (chunk[c].numverts > mfl_verts / 4)
+			return false;
+
+	verts1 = (trivertx_t *)((byte *)paliashdr + paliashdr->posedata);
+	verts2 = verts1 + pose2 * paliashdr->poseverts;
+	verts1 += pose1 * paliashdr->poseverts;
+	bverts = (short *)((byte *)paliashdr + paliashdr->batchverts);
+	bst = (float *)((byte *)paliashdr + paliashdr->batchst);
+	bindexes = (unsigned short *)((byte *)paliashdr + paliashdr->batchindexes);
+
+	// the 68k's colour: min(shadedots * shadelight, 255) / 255; the record
+	// holds shadedots / 2
+	#ifdef LITFILES
+	if (eyecandy)
+	{
+		light[0] = lightcolor[0] * (2.0f / 255.0f);
+		light[1] = lightcolor[1] * (2.0f / 255.0f);
+		light[2] = lightcolor[2] * (2.0f / 255.0f);
+	}
+
+	else
+	#endif
+	{
+		light[0] = light[1] = light[2] = shadelight * (2.0f / 255.0f);
+	}
+
+	light[3] = entalpha;
+
+	if (rgl_staticidx < 0)
+		rgl_staticidx = gl_extensions && strstr (gl_extensions, "GL_RGL_static_arrays")
+			&& !COM_CheckParm ("-nomodelidxhint");
+
+	Sh_LerpOn (blend, light);
+	glEnableClientState (GL_NORMAL_ARRAY);
+	glHint (GL_RGL_STATIC_ARRAYS_HINT_M, GL_NICEST);
+
+	if (rgl_staticidx)
+		glHint (0x52474c02, GL_NICEST);		// GL_RGL_STATIC_INDICES_HINT
+
+	for (c=0 ; c<paliashdr->numbatchchunks ; c++, chunk++)
+	{
+		mfcentry_t	*e;
+
+		e = MFL_Find (paliashdr, c, pose1, pose2, shadedots);
+
+		if (!e)
+		{
+			e = MFL_Add (paliashdr, c, pose1, pose2, shadedots, chunk->numverts);
+			GL_AliasFillLerp (mfl_ring + e->pos, chunk->numverts, bverts + chunk->firstvert,
+				bst + chunk->firstvert * 2, verts1, verts2);
+		}
+
+		glVertexPointer (3, GL_FLOAT, sizeof(qglalerp_t), &mfl_ring[e->pos].x);
+		glNormalPointer (GL_FLOAT, sizeof(qglalerp_t), &mfl_ring[e->pos].nx);
+		glColorPointer (4, MGL_UBYTE_ARGB, sizeof(qglalerp_t), &mfl_ring[e->pos].c);
+		glTexCoordPointer (2, GL_FLOAT, sizeof(qglalerp_t), &mfl_ring[e->pos].s);
+		glHint (GL_RGL_ARRAYS_TAG_HINT, e->tag);
+		glLockArrays (0, chunk->numverts);
+		glDrawElements (GL_TRIANGLES, chunk->numindexes, GL_UNSIGNED_SHORT, bindexes + chunk->firstindex);
+		glUnlockArrays ();
+	}
+
+	if (rgl_staticidx)
+		glHint (0x52474c02, GL_DONT_CARE);
+
+	glHint (GL_RGL_STATIC_ARRAYS_HINT_M, GL_DONT_CARE);
+	glDisableClientState (GL_NORMAL_ARRAY);
+	qgl_PointArrays (1);		// the shared array again
+	Sh_LerpOff ();
+	return true;
+}
+
 static void GL_DrawAliasBatch (aliashdr_t *paliashdr, int pose1, int pose2, float blend, qboolean lerp)
 {
 	ULONG			a;
@@ -1949,6 +2225,10 @@ static void GL_DrawAliasBatch (aliashdr_t *paliashdr, int pose1, int pose2, floa
 
 	else
 		lastposenum = pose1;
+
+	// card effects step 4: the card blends the poses (alerp.vp)
+	if (lerp && sh_lerp && gl_smoothmodels.value && GL_DrawAliasLerpCard (paliashdr, pose1, pose2, blend))
+		return;
 
 	verts1 = (trivertx_t *)((byte *)paliashdr + paliashdr->posedata);
 	verts2 = verts1 + pose2 * paliashdr->poseverts;

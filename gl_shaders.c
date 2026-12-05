@@ -10,6 +10,9 @@
  * surfaces sit in a static array of their own (gl_rsurf.c); turb.vp computes
  * their texture coordinates on the card (EmitWaterPolys did it on the 68k
  * and sent every polygon in immediate mode).
+ * Step 4: model frame interpolation. alerp.vp blends a model's two poses on
+ * the card; both poses sit in one array the model fill cache keeps
+ * (gl_rmain.c), so only the blend and the light go across per draw.
  *
  * The library is opened after the context exists, from the task that draws,
  * and closed before the context goes (lib/r2s/README.md in RadeonGL). Any
@@ -20,6 +23,7 @@
  *   gl_shaders        1  all card effects (0: the 68k paths)
  *   gl_sh_underwater  1  the underwater warp
  *   gl_sh_turb        1  water, lava, slime, teleporters
+ *   gl_sh_lerp        1  model frame interpolation (r_interpolations 1)
  *   gl_sh_turbsize  256  their subdivision while the card warps them (at
  *                        map load; gl_subdivide_size, 1024, otherwise)
  * With gl_fog on both stay on the 68k: the programs write no fog factor.
@@ -34,6 +38,7 @@
 
 #include "shaders/uwarp_rvp.h"
 #include "shaders/turb_rvp.h"
+#include "shaders/alerp_rvp.h"
 
 struct Library	*R200ShadersBase;
 
@@ -41,16 +46,20 @@ cvar_t	gl_shaders = {"gl_shaders", "1", true};
 cvar_t	gl_sh_underwater = {"gl_sh_underwater", "1", true};
 cvar_t	gl_sh_turb = {"gl_sh_turb", "1", true};
 cvar_t	gl_sh_turbsize = {"gl_sh_turbsize", "256", true};
+cvar_t	gl_sh_lerp = {"gl_sh_lerp", "1", true};
 
 extern cvar_t	gl_fog;		// gl_fog.c
 
 int		sh_underwater;
 int		sh_turb;
+int		sh_lerp;
 
 static ULONG	sh_uwarp;	// the program object, 0: none
 static int	sh_uwarp_ok;	// loaded and accepted
 static ULONG	sh_turbp;	// turb.vp
 static int	sh_turb_ok;
+static ULONG	sh_alerp;	// alerp.vp
+static int	sh_lerp_ok;
 
 void Sh_RegisterCvars (void)
 {
@@ -58,6 +67,7 @@ void Sh_RegisterCvars (void)
 	Cvar_RegisterVariable (&gl_sh_underwater);
 	Cvar_RegisterVariable (&gl_sh_turb);
 	Cvar_RegisterVariable (&gl_sh_turbsize);
+	Cvar_RegisterVariable (&gl_sh_lerp);
 }
 
 // one program from a compiled blob; true when the library took it
@@ -94,6 +104,8 @@ void Sh_Init (void)
 	sh_uwarp_ok = 0;
 	sh_turb = 0;
 	sh_turb_ok = 0;
+	sh_lerp = 0;
+	sh_lerp_ok = 0;
 
 	if (R200ShadersBase || COM_CheckParm ("-noshaders"))
 		return;
@@ -108,9 +120,10 @@ void Sh_Init (void)
 
 	sh_uwarp_ok = Sh_LoadProgram (&sh_uwarp, UWARP_RVP, sizeof(UWARP_RVP), "uwarp.vp");
 	sh_turb_ok = Sh_LoadProgram (&sh_turbp, TURB_RVP, sizeof(TURB_RVP), "turb.vp");
-	Con_Printf ("card effects: %s %d.%d%s%s\n", R200SHADERS_NAME, R200ShadersBase->lib_Version,
+	sh_lerp_ok = Sh_LoadProgram (&sh_alerp, ALERP_RVP, sizeof(ALERP_RVP), "alerp.vp");
+	Con_Printf ("card effects: %s %d.%d%s%s%s\n", R200SHADERS_NAME, R200ShadersBase->lib_Version,
 		R200ShadersBase->lib_Revision, sh_uwarp_ok ? ", underwater warp" : "",
-		sh_turb_ok ? ", water warp" : "");
+		sh_turb_ok ? ", water warp" : "", sh_lerp_ok ? ", model interpolation" : "");
 }
 
 void Sh_Shutdown (void)
@@ -132,6 +145,15 @@ void Sh_Shutdown (void)
 		sh_turbp = 0;
 	}
 
+	if (sh_alerp)
+	{
+		r2sDeleteProgramsARB (1, &sh_alerp);
+		sh_alerp = 0;
+	}
+
+	sh_lerp_ok = 0;
+	sh_lerp = 0;
+
 	sh_uwarp_ok = 0;
 	sh_underwater = 0;
 	sh_turb_ok = 0;
@@ -144,6 +166,7 @@ void Sh_BeginFrame (void)
 {
 	sh_underwater = sh_uwarp_ok && gl_shaders.value && gl_sh_underwater.value && !gl_fog.value;
 	sh_turb = sh_turb_ok && gl_shaders.value && gl_sh_turb.value && !gl_fog.value;
+	sh_lerp = sh_lerp_ok && gl_shaders.value && gl_sh_lerp.value && !gl_fog.value;
 }
 
 // realtime wrapped to [0, 2 pi): the sines repeat, and a wrapped angle keeps
@@ -206,4 +229,27 @@ int Sh_TurbAtLoad (void)
 float Sh_TurbSubdivide (void)
 {
 	return gl_sh_turbsize.value;
+}
+
+void Sh_LerpOn (float blend, const float *light)
+{
+	FLOAT	k[4];
+	FLOAT	l[4];
+
+	k[0] = blend;
+	k[1] = k[2] = k[3] = 0.0f;
+	l[0] = light[0];
+	l[1] = light[1];
+	l[2] = light[2];
+	l[3] = light[3];
+
+	r2sBindProgramARB (GL_VERTEX_PROGRAM_ARB, sh_alerp);
+	r2sProgramLocalParameter4fvARB (GL_VERTEX_PROGRAM_ARB, 0, k);
+	r2sProgramLocalParameter4fvARB (GL_VERTEX_PROGRAM_ARB, 1, l);
+	r2sEnable (GL_VERTEX_PROGRAM_ARB);
+}
+
+void Sh_LerpOff (void)
+{
+	r2sDisable (GL_VERTEX_PROGRAM_ARB);
 }

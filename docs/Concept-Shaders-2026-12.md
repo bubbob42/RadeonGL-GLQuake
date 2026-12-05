@@ -293,6 +293,29 @@ original 64-unit water does.
 - **Then** `r_interpolations` can be on by default when the card does
   it: smoother monsters at no cost (question Q3).
 
+#### Step 4, measured (2026-12-05 14:45-15:16, branch `shaders-lerp`): works, saves nothing yet
+
+alerp.vp (12 instructions; host test: positions within 0.00002, colour
+exact) and an interpolated model fill cache keyed by both poses (36-byte
+records: pose 1, pose 2 in the normal, pose 1's shade). Null card, checker
+on: 0 errors. On RadeonGL tcl-flush, ab_cfx4.sh, mirrored order:
+
+| | interpolation off | the 68k blends | the card blends |
+|---|---|---|---|
+| demo1 320 x 240 | 34.7, 34.6 fps | 32.7, 32.7 (-5.6 %) | 32.4, 32.0 (-7.1 %) |
+| demo2 640 x 480 | 39.4, 39.5 fps | 37.1, 37.2 (-5.8 %) | 36.9, 37.1 (-6.2 %) |
+
+- The card's cache works: demo1's stream 13.35 MB (the 68k) -> 10.07 MB,
+  about the 10.3 MB of no interpolation. But it is no faster than the
+  68k: the vertex fill is not where interpolation's ~6 % goes, and a
+  program switched on and off per model adds ~260 dwords a frame.
+- Suspects for the 6 %: the interpolated path places each model with six
+  matrix calls (R_RotateInterpolatedForEntity + translates and the scale)
+  where the plain path uses one matrix (R_MultModelMatrix); the per-entity
+  origin/angle blending; the fill cache's misses on pose changes. A profile
+  of the three decides (prof_cfx4.sh).
+- Interpolation stays off by default (the user's rule: on only at no cost).
+
 ### Looks only (each off by default, chosen after steps 1 to 4)
 
 - **L1 Overbright** (`gl_overbright`): lightmaps built at half

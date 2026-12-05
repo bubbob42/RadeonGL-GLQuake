@@ -23,6 +23,11 @@ void Sh_UnderwaterOff (void);
 extern int	sh_turb;	// this frame: the card warps the world's turb chunks
 void Sh_TurbOn (float alpha);	// around the turb chunks (R_DrawWaterSurfaces)
 void Sh_TurbOff (void);
+// step 4: model frame interpolation (r_interpolations 1)
+extern int	sh_lerp;	// this frame: the card blends the model poses
+void Sh_LerpOn (float blend, const float *light);	// around a model's chunks (GL_DrawAliasBatch)
+void Sh_LerpOff (void);
+
 int Sh_TurbAtLoad (void);	// at map load: the card will warp the water
 float Sh_TurbSubdivide (void);	// ... and subdivides it this finely (gl_sh_turbsize)
 
