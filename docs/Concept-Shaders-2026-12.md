@@ -219,6 +219,23 @@ A = step 1 (750110e), B = step 2, Hamiller, RadeonGL 0.60:
   with a white texture.
 - The 68k water path stays; step 2 waits for both leads.
 
+**Both leads closed the same day (12:00-13:00):**
+- Lead 2 (demo1's cost): step 2 now keeps unit 1 on with a white texel,
+  so the water has the world's vertex layout, which RadeonGL 0.60 caches:
+  demo1 34.6 fps against step 1's 34.7.
+- Lead 1 (the hangs): RadeonGL lacked an SE_TCL_STATE_FLUSH before the
+  SE_VAP_CNTL write that switches a program on or off (Mesa: Doom 3's
+  vertex-program lock-ups). Fixed on RadeonGL branch tcl-flush (from 0.60,
+  vprog.c only, hot layout unchanged, GLQuake main A/B +0.12 %, neutral).
+  Step 2 on it: demo2 0 and 0 hangs, 39.8/39.4 fps -- as fast as step 1,
+  no faster (the water was ~1 % of the frame).
+- **Consequence:** the card effects must switch on only with a RadeonGL that
+  has the flush (a version check once it is released); step 1 makes the
+  same on/off switch and is exposed on 0.60 too, although it never hung in
+  our runs.
+- Step 2's own value is now the finer ripple (gl_subdivide_size 128/256 on
+  the card path), the next test.
+
 ### Step 3: the sky on the card (`gl_sh_sky`)
 
 - **Program** `sky.vp`, about 9 instructions:
