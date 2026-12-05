@@ -2193,6 +2193,7 @@ static int		*turbvachunk;	// per surface of worldvamodel: 1 + its chunk, 0 none
 static int		*turbvafirst;	// its first index in its chunk's full list
 static int		*turbvacount;	// its number of indices
 static int		turbqueue;	// 1 + the first queued chunk, 0 none
+static int		turbwhite;	// a white texel for unit 1 (R_FlushTurb), 0: not made yet
 
 static void R_FreeTurbArray (void)
 {
@@ -2432,14 +2433,46 @@ static qboolean R_QueueTurb (msurface_t *s)
 
 	c = &turbchunks[b-1];
 
-	if (!c->nqidx)
+	if (!r_facecull.active)
 	{
-		c->next = turbqueue;
-		turbqueue = b;
+		if (!c->nqidx)
+		{
+			c->next = turbqueue;
+			turbqueue = b;
+		}
+
+		memcpy (c->qidx + c->nqidx, c->fidx + turbvafirst[i], turbvacount[i] * sizeof(unsigned short));
+		c->nqidx += turbvacount[i];
+		return true;
 	}
 
-	memcpy (c->qidx + c->nqidx, c->fidx + turbvafirst[i], turbvacount[i] * sizeof(unsigned short));
-	c->nqidx += turbvacount[i];
+	/* 2026-12-05 (the demo2 hang hunt): polygon by polygon, the ones wholly
+	 * behind a side plane of the view left out -- as EmitWaterPolys leaves
+	 * them out on the 68k path (r_facecull_water) */
+	{
+		glpoly_t	*p;
+		int		off = turbvafirst[i];
+
+		for (p = s->polys ; p ; p = p->next)
+		{
+			int	n = (p->numverts - 2) * 3;
+
+			if (!R_FaceCullVerts (&r_facecull, p->verts[0], p->numverts, VERTEXSIZE))
+			{
+				if (!c->nqidx)
+				{
+					c->next = turbqueue;
+					turbqueue = b;
+				}
+
+				memcpy (c->qidx + c->nqidx, c->fidx + off, n * sizeof(unsigned short));
+				c->nqidx += n;
+			}
+
+			off += n;
+		}
+	}
+
 	return true;
 }
 
@@ -2455,10 +2488,32 @@ static void R_FlushTurb (float alpha)
 
 	Sh_TurbOn (alpha);
 
-	// unit 1 draws nothing here (the world's batches turn it off after each
-	// draw and turn its coordinates on again before theirs)
+	/* 2026-12-05: unit 1 stays on, with a white texel (MODULATE: unit 0's
+	 * colour unchanged) and the chunk's own bytes as its coordinates. Then
+	 * the water's vertices have the world's layout, which RadeonGL 0.60
+	 * keys in its upload cache; with unit 0 alone and no colour array it
+	 * keys nothing and packs the whole chunk into the stream every draw
+	 * (array.c VertexKey; GLVPHang: 11.5 MB against 56 KB a run). */
+	if (!turbwhite)
+	{
+		static const byte	white[4] = { 255, 255, 255, 255 };
+
+		turbwhite = texture_extension_number++;
+		glActiveTextureARB (GL_TEXTURE1_ARB);
+		GL_Bind (turbwhite);
+		glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, white);
+		glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		glActiveTextureARB (GL_TEXTURE0_ARB);
+	}
+
+	glActiveTextureARB (GL_TEXTURE1_ARB);
+	glEnable (GL_TEXTURE_2D);
+	GL_Bind (turbwhite);
+	glTexEnvi (GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+	glActiveTextureARB (GL_TEXTURE0_ARB);
 	glClientActiveTextureARB (GL_TEXTURE1_ARB);
-	glDisableClientState (GL_TEXTURE_COORD_ARRAY);
+	glEnableClientState (GL_TEXTURE_COORD_ARRAY);
 	glClientActiveTextureARB (GL_TEXTURE0_ARB);
 	glEnableClientState (GL_VERTEX_ARRAY);
 	glEnableClientState (GL_TEXTURE_COORD_ARRAY);
@@ -2471,6 +2526,9 @@ static void R_FlushTurb (float alpha)
 		GL_Bind (c->base->gl_texturenum);
 		glVertexPointer (3, GL_FLOAT, VERTEXSIZE * sizeof(float), c->verts);
 		glTexCoordPointer (2, GL_FLOAT, VERTEXSIZE * sizeof(float), c->verts + 3);
+		glClientActiveTextureARB (GL_TEXTURE1_ARB);
+		glTexCoordPointer (2, GL_FLOAT, VERTEXSIZE * sizeof(float), c->verts + 5);
+		glClientActiveTextureARB (GL_TEXTURE0_ARB);
 		glLockArrays (0, c->numverts);
 		glDrawElements (GL_TRIANGLES, c->nqidx, GL_UNSIGNED_SHORT, c->qidx);
 		glUnlockArrays ();
@@ -2478,6 +2536,9 @@ static void R_FlushTurb (float alpha)
 	}
 
 	glHint (GL_RGL_STATIC_ARRAYS_HINT, GL_DONT_CARE);
+	glActiveTextureARB (GL_TEXTURE1_ARB);
+	glDisable (GL_TEXTURE_2D);
+	glActiveTextureARB (GL_TEXTURE0_ARB);
 	turbqueue = 0;
 	Sh_TurbOff ();
 }

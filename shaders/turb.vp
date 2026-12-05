@@ -15,6 +15,8 @@
 # Inputs:      vertex.position, vertex.texcoord[0] (os, ot)
 # Parameters:  program.local[0].x  realtime wrapped to [0, 2pi)
 #              program.local[1]    the colour, (1, 1, 1, r_wateralpha)
+# Unit 1 is on with a white texel (the world's vertex layout, which RadeonGL
+# 0.60 keys in its upload cache): its coordinates written as constants.
 
 ATTRIB p      = vertex.position;
 ATTRIB st     = vertex.texcoord[0];
@@ -54,5 +56,6 @@ DPH result.position.z, p, mvp[2];
 DPH result.position.w, p, mvp[3];
 
 SWZ result.texcoord[0], q, x, y, 0, 1;
+SWZ result.texcoord[1], q, 0, 0, 0, 1;     # unit 1: a white texel (R_FlushTurb), any coordinates
 MOV result.color, col;
 END
