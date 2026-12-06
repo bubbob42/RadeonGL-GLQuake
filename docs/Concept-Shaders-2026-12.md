@@ -511,3 +511,9 @@ when the library opened; otherwise one line says "card effects  n/a":
   every demo's frame. Step 2 branches from step 1 (`shaders-turb` from
   `shaders-underwater`: it needs gl_shaders.c); its A/B compares against the
   step 1 build.
+- 2026-12-06 evening, after watching the card effects on Hamiller
+  (PlayQuakeFX: shaders-lerp cd24d51 on RadeonGL 0.61): **"interpolation
+  looks great and deserves an entry in video options"** -- a line for
+  `r_interpolations` (card path) in the Video Options page, beside the
+  Details page's card-effect lines of step 5. The default stays off while
+  it costs (~5 %, the user's rule: on by default only at no cost).
