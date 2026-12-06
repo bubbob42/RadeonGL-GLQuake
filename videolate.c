@@ -42,6 +42,7 @@
 
 #include "quakedef.h"
 #include "videolate.h"
+#include "gl_shaders.h"
 
 /* the variables, in menu.o (videolate.h) */
 #define vid_supersample		video_data.supersample
@@ -261,7 +262,9 @@ maximum: gl_anisotropy, live, saved as that command) and Frame rate (Off or
 On: drawfps, live, saved) and, 2026-11-30, Supersampling (Off, 2x, 4x:
 RadeonGL 0.25's RadeonGLSupersample, live -- the screen opens anew --
 saved as vid_supersample; 4x up to 1024 x 1024, 2x up to 1024 tall; with
-it Display sync is off or vsync: three buffers are not used then).
+it Display sync is off or vsync: three buffers are not used then) and,
+2026-12-06, Interpolation (Off or On: r_interpolations, live, saved; On
+(card) while the R200 blends the models' frames, gl_shaders.c).
 */
 
 #define VIDEO_COLS	3
@@ -272,7 +275,7 @@ it Display sync is off or vsync: three buffers are not used then).
  * ScrollVPort, ChangeScreenBuffer -- the two separate items of 1.4 read as
  * independent, and they are not) and Screen depth (16 or 32 bit, from the
  * next start: the library keeps a screen's depth while it runs). */
-#define VIDEO_ITEMS	7
+#define VIDEO_ITEMS	8
 
 
 /* Display sync's ways (VID_GetSyncMode), each with its cost in brackets
@@ -299,7 +302,7 @@ static char		*const video_sync[VIDEO_SYNCS] = {"off", "vsync (slower)", "ScrollV
 static const int	video_sync_order[VIDEO_SYNCS] = {0, 2, 1, 3, 4};
 
 /* the items' rows: Display sync's value takes the line under its label */
-static const int	video_item_y[VIDEO_ITEMS] = {48, 56, 72, 80, 88, 96, 104};
+static const int	video_item_y[VIDEO_ITEMS] = {48, 56, 72, 80, 88, 96, 104, 112};
 
 /* 2026-11-22 (the user: "offer the filtering choice in video options"):
  * three of gl_texturemode's six modes, named for what they look like.
@@ -346,6 +349,26 @@ static int Video_NextAniso (int back)
 static float Video_DrawFps (void)
 {
 	return Cvar_VariableValue ("drawfps");
+}
+
+/* 2026-12-06 (the user: "interpolation looks great and deserves an entry in
+ * video options!"): r_interpolations, gl_rmain.c, an archived cvar, off by
+ * default. The card blends the models' frames (gl_shaders.c, alerp.vp) when
+ * sh_lerp says so -- set each frame a map is drawn, read here after it --
+ * and gl_smoothmodels is on (GL_DrawAliasFrame). With no map drawn the cvars
+ * and the open r200shaders.library tell what the first frame will do. */
+extern cvar_t		r_interpolations, gl_shaders, gl_sh_lerp, gl_fog;
+extern struct Library	*R200ShadersBase;
+
+static int Video_LerpCard (void)
+{
+	if (!gl_smoothmodels.value)
+		return 0;
+
+	if (!con_forcedup)
+		return sh_lerp;
+
+	return R200ShadersBase && gl_shaders.value && gl_sh_lerp.value && !gl_fog.value;
 }
 
 /* the running filter's place in video_filter, -1 for another mode */
@@ -483,6 +506,8 @@ void M_Video_Draw (void)
 		strcat (v, " (RadeonGL)");	// RadeonGL's own setting, not chosen here
 
 	M_Print (24 + 18 * 8, video_item_y[6], v);
+	M_Print (24, video_item_y[7], "Interpolation");
+	M_Print (24 + 18 * 8, video_item_y[7], !r_interpolations.value ? "Off" : Video_LerpCard () ? "On (card)" : "On");
 
 	M_DrawCharacter (24 - 12, video_item_y[video_item], 12 + ((int)(realtime * 4) & 1));
 
@@ -545,6 +570,12 @@ void M_Video_Draw (void)
 		case 5:
 			M_Print (48, y + 16, "Frames a second, top right");
 			M_Print (48, y + 24, "Enter or arrows: on or off");
+			break;
+
+		case 7:
+			M_Print (48, y + 16, "Smooth model animation");
+			M_Print (48, y + 24, Video_LerpCard () ? "Frames blended by the Radeon" : "Frames blended by the 68k");
+			M_Print (48, y + 32, "Enter or arrows: on or off");
 			break;
 
 		default:
@@ -664,6 +695,8 @@ void M_Video_Key (int k)
 				if (v != VID_GetSupersampleWish ())
 					Video_SetSS (v);
 			}
+			else if (video_item == 7)
+				Cvar_SetValue ("r_interpolations", r_interpolations.value ? 0 : 1);
 			else
 			{
 				int	f;
