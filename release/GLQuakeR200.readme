@@ -2,14 +2,14 @@ Short:        GLQuake for R200 Radeons on 68k
 Uploader:     marcus.gerards@googlemail.com (Marcus Gerards)
 Author:       id Software, D. Boon, S. Haeuser, Cowcat, M. Gerards et al.
 Type:         game/shoot
-Version:      1.9.1
+Version:      1.10
 Architecture: m68k-amigaos >= 3.1
 Distribution: Aminet
 Replaces:     game/shoot/GLQuakeR200.lha
 Requires:     R200 Radeon, driver/video/RadeonGL.lha, 68040+ FPU, Quake data
 Kurz:         GLQuake fuer R200-Radeons am 68k
 
-GLQuake for R200 68k  --  RadeonGL edition 1.9.1  --  5.12.2026
+GLQuake for R200 68k  --  RadeonGL edition 1.10  --  12.12.2026
 
 
 WHAT IT IS
@@ -30,10 +30,15 @@ drawing instead of RadeonGL's extension.
 WHAT IS NEW AGAINST THE ARCHIVE IT COMES FROM
 
 Features:
+  - card effects on the Radeon with RadeonGL 0.61 (r200shaders.library):
+    the underwater warp (demo2 at 640 x 480 31.1 -> 39.5 fps), water,
+    lava, slime and teleporters in a finer mesh, and model interpolation
+    blended by the card; under fog too (the small programs in the drawer
+    fogvp, which the Installer copies)
   - QuakeLauncher, the start window: the game (Quake, the mission packs,
     a mod), screen size, 16 or 32 bits, vertical sync, sound, memory,
     more arguments; it starts the installed build and keeps the settings
-  - Options > Video Options with seven items: Choose screenmode (every
+  - Options > Video Options with nine items: Choose screenmode (every
     screen mode of the library on a page of its own, switched live; a
     mode that does not fit says why), Display sync (off, ScrollVPort,
     vsync, ChangeScreenBuffer, or ChangeScreenBuffer without waiting for
@@ -46,7 +51,8 @@ Features:
     top right corner) and Supersampling (Off, 2x, 4x: the picture drawn
     at twice the size and filtered down by the Radeon, smooth edges at
     little cost; RadeonGL 0.25, and with 0.26 the page shows what the
-    screen got); vid_sync 0-4 in the console
+    screen got) and Interpolation (Off, On, or On (card) while the Radeon
+    blends the frames) and Fog (Off, On); vid_sync 0-4 in the console
   - the HUD in one row at the screen size one step below the largest,
     where the 2D is at least 640 wide (sbar_onerow)
   - 32-bit screens (-bpp 32): smoother shading, no 16-bit dithering
@@ -61,6 +67,8 @@ Features:
     icons in one row
 
 Fixes:
+  - a map's fog colour (1.10): the blue of a fog message went into the
+    fog density
   - no more slowdown under water with a dynamic light (1.9.1): surfaces
     seen under water are drawn after the world's batches, so a lightmap
     page a light changes is sent once instead of stalling the card before
@@ -122,7 +130,9 @@ Panokostas (7.3% less time in an A/B on one day). Real play (with the
 server, which a timedemo skips) gained about 15% more. The 68060 sets the
 pace, not the Radeon. 1.9.1 changes only the drawing of what is seen under
 water: demo2, whose fight is under water, 29.0 -> 30.8 fps at 640 x 480;
-demo1 within its noise.
+demo1 within its noise. 1.10's card effects (RadeonGL 0.61): the
+underwater warp on the card takes demo2 at 640 x 480 from 31.1 to
+39.5 fps; with fog and interpolation off the rest costs nothing.
 
 Display sync in 1.5, demo1, RadeonGL 0.14 (14 November 2026):
 
@@ -137,13 +147,14 @@ RadeonGL 0.15 stops ScrollVPort tearing; its own A/B measured 31.5 and
 
 INSTALLATION
 
-Install RadeonGL first, 0.28 recommended: Supersampling needs 0.25, and
-0.28 keeps the card for GLQuake while its screen is in front (with 0.14
-or older, ScrollVPort tears). Then
+Install RadeonGL first, 0.61 recommended: the card effects need 0.61,
+Supersampling 0.25, and 0.28 keeps the card for GLQuake while its screen
+is in front (with 0.14 or older, ScrollVPort tears). Then
 double-click Install in this package: it asks for the drawer that holds
 Quake's data drawer (id1) and copies the build for your processor
 (GLQuake for a 68060, GLQuake040 for a 68040), the start window
-QuakeLauncher, the start script PlayQuake and the ReadMe there; a
+QuakeLauncher, the start script PlayQuake, the drawer fogvp (the card
+effects' programs for fog) and the ReadMe there; a
 GLQuake already there that is not this edition is kept as GLQuake.old.
 Double-click QuakeLauncher to play. ReadMe has the details and the new
 options.
@@ -181,6 +192,12 @@ id Software. The game data is not included.
 
 
 HISTORY
+
+1.10 (12.12.2026)
+  - card effects on the Radeon (RadeonGL 0.61): underwater warp, water,
+    model interpolation; also under fog (the fogvp drawer)
+  - Video Options: Interpolation and Fog
+  - fix: a fog message's blue went into the fog density
 
 1.9.1 (5.12.2026)
   - no more slowdown under water with a dynamic light (demo2 at

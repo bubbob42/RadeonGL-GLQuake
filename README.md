@@ -1,4 +1,4 @@
-# GLQuake for minigl.library -- RadeonGL edition 1.9.1
+# GLQuake for minigl.library -- RadeonGL edition 1.10
 
 GLQuake for AmigaOS 3.x on a 68040 or 68060, as a `minigl.library` 29.1
 client (dispatch interface ABI 5). It runs on any `minigl.library` 29.1:
@@ -6,13 +6,40 @@ PiStorm3D, the Warp3D/MiniGL classic library, RadeonGL. Where the library
 is RadeonGL 0.7 or later, it uses that library's own extension and draws the
 world faster; RadeonGL 0.8 adds vertical sync and every screen mode of the
 card, 0.25 supersampling (Video Options), and 0.28 keeps the card for
-GLQuake while its screen is in front.
+GLQuake while its screen is in front. With RadeonGL 0.61, whose
+`r200shaders.library` runs vertex programs on the card, the Radeon also
+draws the underwater warp, the warp of water, lava and slime, and the
+blending of interpolated models (1.10).
 
 It is Dennis Boon's and Steffen Häuser's GLQuake from Aminet
 (`game/shoot/MiniGL_Library_Quake1`, 7 October 2026), built for the 68060
 and the 68040, with crash fixes, picture fixes and a faster renderer.
 
 ## What is new against the Aminet release
+
+**Card effects on the Radeon** (1.10)
+
+With RadeonGL 0.61 or later, its `r200shaders.library` runs small vertex
+programs on the Radeon, and GLQuake hands it work the 68060 did before.
+With any other library everything is drawn as before.
+
+- **The underwater warp** on the card: seen from under water the world
+  sways as before, but the Radeon moves the vertices. demo2 at 640 x 480,
+  whose fight is under water: 31.1 -> 39.5 fps.
+- **Water, lava, slime and teleporters** warped on the card, in a finer
+  mesh (256 units instead of 1024, `gl_sh_turbsize`): smoother ripples at
+  the same speed.
+- **Model interpolation** (`r_interpolations 1`): the Radeon blends a
+  model's two animation frames, about 1 % cheaper than the 68k's
+  blending. Interpolation still costs about 4 %, so it stays off by
+  default.
+- **Under fog too.** With `gl_fog 1` the effects stay on the card: each
+  has a variant that writes the fog factor itself. The variants are three
+  small files in the drawer `fogvp` beside GLQuake (the Installer copies
+  them); without them fog sends the effects back to the 68k, as before.
+  As files they cost nothing with fog off; built into the program they
+  made it 0.3-0.7 % slower (its code grew by 10 KB).
+- **Video Options** gains two items, Interpolation and Fog (below).
 
 **Start window and menus** (1.2)
 
@@ -24,8 +51,8 @@ and the 68040, with crash fixes, picture fixes and a faster renderer.
   when the game ends. It needs AmigaOS 3.2's ReAction classes; on 3.1 the
   start script `PlayQuake` does the job.
 - **Options > Video Options** (1.5; Texture filter since 1.6, Anisotropy
-  since 1.7, Frame rate since 1.7.1, Supersampling since 1.8), seven
-  items:
+  since 1.7, Frame rate since 1.7.1, Supersampling since 1.8,
+  Interpolation and Fog since 1.10), nine items:
   - **Choose screenmode** opens the list of the screen modes the library
     offers, switched live with Enter. A mode that does not open says why,
     for example "not enough memory for the back buffer".
@@ -82,6 +109,13 @@ and the 68040, with crash fixes, picture fixes and a faster renderer.
     as `(RadeonGL)`. With RadeonGL 0.26 the page shows what the screen
     really got, and why it is off when the card has no room; with 0.25 it
     shows what the setting asks for.
+  - **Interpolation**, live: `Off`, or `On` -- the models' animation
+    frames blended (`r_interpolations`); `On (card)` while the Radeon
+    blends them (RadeonGL 0.61, smooth models on). It costs about 4 %, so
+    it is off by default (1.10).
+  - **Fog**, live: `Off` or `On` (`gl_fog`, saved; off by default): far
+    rooms fade into haze. The card effects stay on the Radeon under fog
+    (1.10).
 - **Options > Sound Options:** Paula or AHI and the rate, restarted live.
   **Mouse Look** and **Mouse Speed** (down to 0.5) on the Options page; the
   Mouse Look box shows a `+mlook` too.
@@ -115,6 +149,9 @@ and the 68040, with crash fixes, picture fixes and a faster renderer.
 
 **Fixes**
 
+- **A map's fog colour** (1.10): a fog message from a map or mod
+  (`svc_fog`) put its blue into the fog density; fog now gets all three
+  colours.
 - **No more slowdown under water with a dynamic light** (1.9.1, reported by
   a tester: demo2 slowed down in the fight under water). A surface seen
   under water had its lightmap rebuilt and sent right before it was drawn;
@@ -205,7 +242,9 @@ and the 68040, with crash fixes, picture fixes and a faster renderer.
   RadeonGL 0.28 is recommended: GLQuake keeps the card while its screen is
   in front (a notification or another program's window can no longer take
   it), and when textures did not fit into the card's memory a requester
-  says so at the end.
+  says so at the end. For the card effects (the underwater warp, water,
+  interpolation on the Radeon): RadeonGL 0.61, with its
+  `r200shaders.library`; under fog also the drawer `fogvp`.
 - The Quake data: the `id1` drawer with `pak0.pak` (shareware) and, for the
   full game, `pak1.pak`. They are not part of this package.
 
@@ -214,8 +253,9 @@ and the 68040, with crash fixes, picture fixes and a faster renderer.
 Double-click `Install` in the package: the Installer asks for the drawer
 that holds Quake's data drawer `id1` and copies the build for your
 processor (`GLQuake` on a 68060, `GLQuake040` on a 68040), the start window
-`QuakeLauncher`, the start script `PlayQuake` and this ReadMe (as
-`GLQuakeR200.ReadMe`) there. A GLQuake already in that drawer that is not
+`QuakeLauncher`, the start script `PlayQuake`, the drawer `fogvp` (the
+card effects' programs for fog) and this ReadMe (as `GLQuakeR200.ReadMe`)
+there. A GLQuake already in that drawer that is not
 this edition (Aminet's, for example) is kept as `GLQuake.old`. After a
 processor upgrade, install again.
 
@@ -223,8 +263,8 @@ Then double-click `QuakeLauncher`, set the options and click Play. From a
 Shell, `PlayQuake` starts the installed build with RadeonGL's command check
 off; anything after its name goes to GLQuake.
 
-By hand: copy the build for your processor, `QuakeLauncher` and
-`PlayQuake` from the package's `Files` drawer beside `id1`. From a Shell,
+By hand: copy the build for your processor, `QuakeLauncher`, `PlayQuake`
+and the drawer `fogvp` from the package's `Files` drawer beside `id1`. From a Shell,
 in that drawer: `GLQuake` (or `GLQuake040`) with Quake's usual options, for
 example `-width 640 -height 480`.
 
@@ -248,6 +288,11 @@ New or changed against the Aminet release:
 | `vid_supersample -1` / `0` / `2` / `4` | Video Options > Supersampling: -1 leaves RadeonGL's own `RadeonGLSupersample` alone (the default), 0 off, 2 twice as tall (RadeonGL's `1x2`), 4 twice as wide and tall (`2x2`); set before the screen opens, so from the console it applies from the next start; the menu switches it live (saved; RadeonGL 0.25 and later) |
 | `sbar_onerow 1` / `0` | at Screen size one step below the largest (`viewsize 110`), the weapons and ammo row beside the status row in one row, where the screen's 2D is at least 640 wide (640 x 480 and up, 1280 x 720, 1920 x 1080); in deathmatch the small scoreboard to their right when there is room; 0 is the stock 110: the status row alone (1 is the default; saved) |
 | `menu_video` | opens the Video Modes page (for a key binding) |
+| `gl_shaders 0` / `1` | the card effects off / on (1.10; on by default where RadeonGL 0.61's `r200shaders.library` opens; `-noshaders` does not open it at all) |
+| `gl_sh_underwater`, `gl_sh_turb`, `gl_sh_lerp` `0` / `1` | each card effect on its own: the underwater warp, water/lava/slime/teleporters, model interpolation (all 1, saved) |
+| `gl_sh_turbsize N` | the water mesh while the card warps it (256; read at map load; the 68k keeps 1024) |
+| `gl_sh_lerpbatch 0` / `1` | the blending program kept on from one interpolated model to the next (1) or switched off after each (0, for comparisons) |
+| `gl_fog 0` / `1` | fog off / on (Video Options > Fog; saved; off by default; the card effects stay on the Radeon under fog where `fogvp` is installed) |
 | `-playbench N` | plays E1M1 from `id1/playbench.txt` (frame, command lines) with a fixed frame time, times N frames, prints the speed and a checksum of the game, and quits (with `+host_framerate 0.03 +map e1m1`) |
 | `-lm_4444` | the old 16-bit lightmaps (8-bit is the default now; `-litfiles` still uses 16 bit) |
 | `-rgba8` | textures with 8 bits a component (16 is the default): smoother gradients, twice the texture memory and upload time; asks RadeonGL for a 32 MB texture heap (RadeonGL 0.20 or later; with 0.19 the 16 MB heap is too small and big maps lose textures); not with an 8-bit paletted texture path |
@@ -291,6 +336,13 @@ same time (27.92 seconds, six load addresses taken in turn).
 1.9.1 changes only how surfaces seen under water are drawn: demo2, whose
 fight is under water, went from 29.0 to 30.8 fps at 640 x 480; demo1 stayed
 within its noise (-0.3 % in an interleaved A/B).
+1.10's card effects need RadeonGL 0.61. The underwater warp on the card
+took demo2 at 640 x 480 from 31.1 to 39.5 fps (5 December 2026, RadeonGL
+0.60, interleaved A/B); water on the card and the finer water mesh cost
+nothing measurable; with fog and interpolation off the fog work costs
+nothing (12 December 2026, RadeonGL 0.61, rotated series over six load
+addresses). Interpolation blended by the card is about 1 % cheaper than
+the 68k's blending; under fog 0.7 % (demo1) and 0.8 % (demo2).
 
 **Display sync in 1.5** (demo1, RadeonGL 0.14, the same session):
 
@@ -364,6 +416,12 @@ Quake icons from Mason's art in `package/art/`.
 
 ## History
 
+- **1.10** (12.12.2026): card effects on the Radeon with RadeonGL 0.61's
+  `r200shaders.library`: the underwater warp (demo2 at 640 x 480 31.1 ->
+  39.5 fps), water, lava, slime and teleporters in a finer mesh, and model
+  interpolation blended by the card; they stay on the card under fog (the
+  drawer `fogvp`). Video Options gains Interpolation and Fog. Fix: a fog
+  message's blue went into the fog density.
 - **1.9.1** (5.12.2026): no more slowdown under water with a dynamic
   light: surfaces seen under water are drawn after the world's batches,
   so a lightmap page that a light changes is sent once instead of
