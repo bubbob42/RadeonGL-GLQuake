@@ -1697,10 +1697,16 @@ void CL_ParseServerMessage (void)
 			case svc_fog:
 				if(MSG_ReadByte())
 				{
+					/* 2026-12-12: the fourth byte is blue (it went into
+					 * gl_fogdensity, which the linear fog does not use).
+					 * Named through the cvar: a new string would grow this
+					 * object and move the game's code behind it. */
+					extern cvar_t gl_fogblue;	// gl_fog.c
+
 					Cvar_SetValue ("gl_fogdensity", MSG_ReadFloat());
 					Cvar_SetValue ("gl_fogred", MSG_ReadByte() / 255.0);
 					Cvar_SetValue ("gl_foggreen", MSG_ReadByte() / 255.0);
-					Cvar_SetValue ("gl_fogdensity", MSG_ReadByte() / 255.0);
+					Cvar_SetValue (gl_fogblue.name, MSG_ReadByte() / 255.0);
 					Cvar_SetValue ("gl_fog", 1);
 				}
 
