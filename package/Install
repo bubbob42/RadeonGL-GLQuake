@@ -7,6 +7,8 @@
 ;   Files/GLQuake040         the 68040 build   } processor is installed
 ;   Files/QuakeLauncher(.info) the start window: options, then the game
 ;   Files/PlayQuake(.info)   the start script, for a Shell
+;   Files/fogvp/             the card effects' fog programs (1.10): to
+;                            fogvp beside GLQuake, no icon
 ;   Files/QuakeDrawer.info   the Quake drawer's icon (Mason's), only when
 ;                            the drawer has none
 ;   ReadMe(.info)            -> GLQuakeR200.ReadMe(.info)
@@ -141,6 +143,20 @@
     (dest #dest)
     (choices #build "QuakeLauncher" "PlayQuake")
     (infos)
+    (optional "force")
+)
+; 1.10: the fog programs of the card effects (shaderlate.c reads
+; PROGDIR:fogvp/<name>.rvp); without them fog keeps the effects on the 68k.
+; No (infos): the drawer gets no icon, it is not for clicking.
+(copyfiles
+    (prompt "Copying fogvp, the card effects' programs for fog.")
+    (help "Three small vertex programs for the Radeon's card effects with "
+          "fog on (r200shaders.library, RadeonGL 0.61 and later). GLQuake "
+          "reads them from the drawer fogvp beside it.\n\n"
+          @copyfiles-help)
+    (source "Files/fogvp")
+    (dest (tackon #dest "fogvp"))
+    (all)
     (optional "force")
 )
 (copyfiles

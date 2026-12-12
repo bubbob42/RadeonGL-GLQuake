@@ -72,6 +72,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <mgl/gl.h>
 
 #include "quakedef.h"
+#include "gl_shaders.h"
 
 #include "SDI_compiler.h"
 #include "keys_amiga.h"	 //added from quakewos phx.
@@ -338,6 +339,7 @@ void VID_Shutdown(void)
 	 * cleans up in MiniGLClose. */
 	if (MiniGLDispatch)
 	{
+		Sh_Shutdown();	// r200shaders.library before the context goes (gl_shaders.c)
 		mglClearPointer(); // new minigl - Cowcat 2022
 		mglDeleteContext();
 		MiniGLClose();
@@ -1505,6 +1507,7 @@ void VID_InitBase (unsigned char *palette)	// 2026-11-30: videolate.c VID_Init r
 			mglSetPointer(); // new Cowcat 2022
 
 		GL_Init();
+		Sh_Init();	// card effects: r200shaders.library, after the context (gl_shaders.c)
 #if defined(MGLV3D_EXITPOINT) && MGLV3D_EXITPOINT == 2
 		VID_Shutdown();
 		exit(0);

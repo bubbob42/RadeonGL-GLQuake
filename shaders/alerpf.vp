@@ -1,0 +1,63 @@
+!!ARBvp1.0
+# alerpf.vp -- alerp.vp (GLQuake's model frame interpolation on the R200)
+# with linear fog worked out in the program, for gl_fog 1 (2026-12-12; RadeonGL
+# docs/concept-lerp-effects-2026-12.md, route A). Bound instead of alerp.vp
+# while gl_fog is on (gl_shaders.c Sh_LerpOn); everything but the fog factor
+# is alerp.vp's, instruction for instruction.
+#
+# Under a vertex program the R200's TCL computes no fog factor. With GL_FOG
+# on, RadeonGL keeps COLOR_1 in the output vertex format and the pixel side
+# mixes f x colour + (1 - f) x fog colour, f = the secondary colour's alpha:
+# so the program writes f there (GLBench shader.vp.fog, PASS on the card with
+# RadeonGL 0.61). A program without these lines would leave f at 0: every
+# model the solid fog colour.
+#
+# Inputs:      vertex.position  pose 1 (x, y, z as floats)
+#              vertex.normal    pose 2 (the normal slot carries it)
+#              vertex.color     x: pose 1's shadedots / 2 (one byte: 0..2)
+#              vertex.texcoord[0]
+# Parameters:  program.local[0].x  the blend (0: pose 1, 1: pose 2)
+#              program.local[1]    rgb: 2 x shadelight / 255 (or 2 x
+#                                  lightcolor / 255), a: the alpha
+#              program.env[0]      (-1 / (end - start), end / (end - start),
+#                                  0, 1) from gl_fogstart and gl_fogend;
+#                                  (0, 1, 0, 1) when end = start (shaderlate.c)
+#
+#   f                       = clamp((end - d) / (end - start), 0, 1), d = clip
+#                             w: the eye distance (GLQuake projects with
+#                             glFrustum only)
+#   result.color.secondary  = (f, f, f, f)
+
+ATTRIB pa     = vertex.position;
+ATTRIB pb     = vertex.normal;
+ATTRIB shade  = vertex.color;
+PARAM  k      = program.local[0];
+PARAM  light  = program.local[1];
+PARAM  fog    = program.env[0];
+PARAM  mvp[4] = { state.matrix.mvp };
+PARAM  one    = { 1.0, 1.0, 1.0, 1.0 };
+TEMP   p, c, f;
+
+# pose1 + blend * (pose2 - pose1), all four lanes (a lane read before it was
+# written is garbage on the card); DPH supplies the w of 1
+SUB p, pb, pa;
+MAD p, p, k.x, pa;
+DPH result.position.x, p, mvp[0];
+DPH result.position.y, p, mvp[1];
+DPH result.position.z, p, mvp[2];
+DPH result.position.w, p, mvp[3];
+
+# the colour: shade x light, clamped; the alpha from the parameter
+MUL c, shade.xxxx, light;
+MIN c, c, one;
+MOV c.w, light.w;
+MOV result.color, c;
+
+SWZ result.texcoord[0], vertex.texcoord[0], x, y, 0, 1;
+
+# the fog factor from clip w
+DPH f.x, p, mvp[3];
+MAD f.x, f.x, fog.x, fog.y;
+MIN f.x, f.x, fog.w;
+MAX result.color.secondary, f.xxxx, fog.zzzz;
+END

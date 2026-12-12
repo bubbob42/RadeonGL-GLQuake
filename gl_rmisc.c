@@ -20,6 +20,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 // r_misc.c
 
 #include "quakedef.h"
+#include "gl_shaders.h"
 
 //extern void GL_Upload8_EXT (byte *data, int width, int height,  qboolean mipmap, qboolean alpha); 
 
@@ -256,6 +257,7 @@ void R_Init (void)
 	extern byte *hunk_base;
  
 	Cmd_AddCommand ("timerefresh", R_TimeRefresh_f);  
+	Sh_RegisterCvars ();	// card effects (gl_shaders.c)
 	//Cmd_AddCommand ("envmap", R_Envmap_f);  
 	Cmd_AddCommand ("pointfile", R_ReadPointFile_f);  
 
