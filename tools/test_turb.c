@@ -28,6 +28,10 @@ static const float turbsin[] = {
 
 #define N_VERTS 10000
 
+#ifndef M_PI
+#define M_PI 3.14159265358979323846	// strict C99 hosts (glibc) do not define it
+#endif
+
 static float BlobFloat (const unsigned char *b, unsigned long dw)
 {
 	unsigned long	u = RVP_GET32 (b, dw);
