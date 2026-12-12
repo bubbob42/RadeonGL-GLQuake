@@ -264,7 +264,11 @@ RadeonGL 0.25's RadeonGLSupersample, live -- the screen opens anew --
 saved as vid_supersample; 4x up to 1024 x 1024, 2x up to 1024 tall; with
 it Display sync is off or vsync: three buffers are not used then) and,
 2026-12-06, Interpolation (Off or On: r_interpolations, live, saved; On
-(card) while the R200 blends the models' frames, gl_shaders.c).
+(card) while the R200 blends the models' frames, gl_shaders.c) and,
+2026-12-12, Fog (Off or On: gl_fog, live, saved; gl_fog.c's linear fog from
+gl_fogstart to gl_fogend, off by default -- the card effects keep running
+under it, gl_shaders.c). The help under the items starts one line higher
+than before (16 below the last item, not 24), so it keeps its place.
 */
 
 #define VIDEO_COLS	3
@@ -275,7 +279,7 @@ it Display sync is off or vsync: three buffers are not used then) and,
  * ScrollVPort, ChangeScreenBuffer -- the two separate items of 1.4 read as
  * independent, and they are not) and Screen depth (16 or 32 bit, from the
  * next start: the library keeps a screen's depth while it runs). */
-#define VIDEO_ITEMS	8
+#define VIDEO_ITEMS	9
 
 
 /* Display sync's ways (VID_GetSyncMode), each with its cost in brackets
@@ -302,7 +306,7 @@ static char		*const video_sync[VIDEO_SYNCS] = {"off", "vsync (slower)", "ScrollV
 static const int	video_sync_order[VIDEO_SYNCS] = {0, 2, 1, 3, 4};
 
 /* the items' rows: Display sync's value takes the line under its label */
-static const int	video_item_y[VIDEO_ITEMS] = {48, 56, 72, 80, 88, 96, 104, 112};
+static const int	video_item_y[VIDEO_ITEMS] = {48, 56, 72, 80, 88, 96, 104, 112, 120};
 
 /* 2026-11-22 (the user: "offer the filtering choice in video options"):
  * three of gl_texturemode's six modes, named for what they look like.
@@ -356,7 +360,8 @@ static float Video_DrawFps (void)
  * default. The card blends the models' frames (gl_shaders.c, alerp.vp) when
  * sh_lerp says so -- set each frame a map is drawn, read here after it --
  * and gl_smoothmodels is on (GL_DrawAliasFrame). With no map drawn the cvars
- * and the open r200shaders.library tell what the first frame will do. */
+ * and the open r200shaders.library tell what the first frame will do; since
+ * 2026-12-12 under gl_fog too (alerpf.vp, shaderlate.c). */
 extern cvar_t		r_interpolations, gl_shaders, gl_sh_lerp, gl_fog;
 extern struct Library	*R200ShadersBase;
 
@@ -368,7 +373,7 @@ static int Video_LerpCard (void)
 	if (!con_forcedup)
 		return sh_lerp;
 
-	return R200ShadersBase && gl_shaders.value && gl_sh_lerp.value && !gl_fog.value;
+	return R200ShadersBase && gl_shaders.value && gl_sh_lerp.value;
 }
 
 /* the running filter's place in video_filter, -1 for another mode */
@@ -508,10 +513,12 @@ void M_Video_Draw (void)
 	M_Print (24 + 18 * 8, video_item_y[6], v);
 	M_Print (24, video_item_y[7], "Interpolation");
 	M_Print (24 + 18 * 8, video_item_y[7], !r_interpolations.value ? "Off" : Video_LerpCard () ? "On (card)" : "On");
+	M_Print (24, video_item_y[8], "Fog");
+	M_Print (24 + 18 * 8, video_item_y[8], gl_fog.value ? "On" : "Off");
 
 	M_DrawCharacter (24 - 12, video_item_y[video_item], 12 + ((int)(realtime * 4) & 1));
 
-	y = video_item_y[VIDEO_ITEMS - 1] + 24;
+	y = video_item_y[VIDEO_ITEMS - 1] + 16;
 	sprintf (v, "Running: %dx%d, %d bit%s", w, h, VID_GetBpp (), s == 4 ? ", 4x" : s == 2 ? ", 2x" : "");
 	M_PrintWhite (48, y, v);
 
@@ -576,6 +583,11 @@ void M_Video_Draw (void)
 			M_Print (48, y + 16, "Smooth model animation");
 			M_Print (48, y + 24, Video_LerpCard () ? "Frames blended by the Radeon" : "Frames blended by the 68k");
 			M_Print (48, y + 32, "Enter or arrows: on or off");
+			break;
+
+		case 8:
+			M_Print (48, y + 16, "Far rooms fade into haze");
+			M_Print (48, y + 24, "Enter or arrows: on or off");
 			break;
 
 		default:
@@ -697,6 +709,8 @@ void M_Video_Key (int k)
 			}
 			else if (video_item == 7)
 				Cvar_SetValue ("r_interpolations", r_interpolations.value ? 0 : 1);
+			else if (video_item == 8)
+				Cvar_SetValue ("gl_fog", gl_fog.value ? 0 : 1);
 			else
 			{
 				int	f;

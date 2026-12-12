@@ -81,7 +81,9 @@ QOBJS := $(addprefix $(QOBJ)/,$(addsuffix .o,$(QFILES) $(QEXTRA) $(QASFILES) mat
 # gl_vidamiga.c keep their 1.7.1 sizes), behind sbarlate.o, which keeps its place.
 # 2026-12-01: lightlate.c, the lightmap array allocated at the first level load
 # (gl_rsurf.c keeps its size; lightroom.h).
-QLATE := $(QOBJ)/sbarlate.o $(QOBJ)/videolate.o $(QOBJ)/lightlate.o
+# 2026-12-12: shaderlate.c, the card effects' fog variants and their blobs
+# (gl_shaders.c keeps its size: its pad, Sh_LayoutPad).
+QLATE := $(QOBJ)/sbarlate.o $(QOBJ)/videolate.o $(QOBJ)/lightlate.o $(QOBJ)/shaderlate.o
 QLIBS := -L$(SDK)/lib -lminigl -lm -lamiga \
          -Wl,--start-group -lnix20 -lnixmain -lnix -lstubs -lamiga -lgcc -lm -Wl,--end-group
 
@@ -92,8 +94,11 @@ QLIBS := -L$(SDK)/lib -lminigl -lm -lamiga \
 # ReAction classes of AmigaOS 3.2; one binary for every QCPU build. (Defined
 # before the rule that names it: prerequisites expand when read.)
 QLAUNCHER := $(QOUT)/QuakeLauncher
+# 2026-12-12: the fog variants of the card effects, files beside GLQuake
+# (rules below)
+QFOGVP := $(addprefix $(QOUT)/fogvp/,uwarpf.rvp turbf.rvp alerpf.rvp)
 
-glquake: $(QEXE) $(QLAUNCHER)
+glquake: $(QEXE) $(QLAUNCHER) $(QFOGVP)
 
 $(QLAUNCHER): $(QSRC)/launcher/quakelauncher.c $(QSRC)/rglq_version.h $(QSRC)/Makefile.radeongl | $(QOUT)
 	$(CC) -noixemul -m68000 -Os -Wall -Wextra -Wno-pointer-sign -Werror=implicit-function-declaration \
@@ -127,9 +132,29 @@ $(QSRC)/shaders/turb_rvp.h: $(QSRC)/shaders/turb.vp
 	python3 tools/vpcompile.py $< -o $@ --c-array TURB_RVP
 $(QSRC)/shaders/alerp_rvp.h: $(QSRC)/shaders/alerp.vp
 	python3 tools/vpcompile.py $< -o $@ --c-array ALERP_RVP
+# 2026-12-12: their fog variants (shaderlate.c) are FILES, fogvp/<name>.rvp
+# beside GLQuake, read at Sh_Init: as arrays in the program they made its
+# code hunk 10.65 KB larger, which alone cost 0.3-0.6 % with fog off (the
+# A4000D, 2026-12-12). shaders/<name>.rvp are committed as the arrays are;
+# the arrays of the variants serve only tools/test_fogvp.c.
+$(QSRC)/shaders/uwarpf.rvp: $(QSRC)/shaders/uwarpf.vp
+	python3 tools/vpcompile.py $< -o $@
+$(QSRC)/shaders/turbf.rvp: $(QSRC)/shaders/turbf.vp
+	python3 tools/vpcompile.py $< -o $@
+$(QSRC)/shaders/alerpf.rvp: $(QSRC)/shaders/alerpf.vp
+	python3 tools/vpcompile.py $< -o $@
+$(QOUT)/fogvp/%.rvp: $(QSRC)/shaders/%.rvp
+	@mkdir -p $(dir $@)
+	cp $< $@
+$(QSRC)/shaders/uwarpf_rvp.h: $(QSRC)/shaders/uwarpf.vp
+	python3 tools/vpcompile.py $< -o $@ --c-array UWARPF_RVP
+$(QSRC)/shaders/turbf_rvp.h: $(QSRC)/shaders/turbf.vp
+	python3 tools/vpcompile.py $< -o $@ --c-array TURBF_RVP
+$(QSRC)/shaders/alerpf_rvp.h: $(QSRC)/shaders/alerpf.vp
+	python3 tools/vpcompile.py $< -o $@ --c-array ALERPF_RVP
 $(QOBJ)/gl_shaders.o: $(QSRC)/shaders/uwarp_rvp.h $(QSRC)/shaders/turb_rvp.h $(QSRC)/shaders/alerp_rvp.h
 $(QOBJ)/gl_shaders.o $(QOBJ)/gl_rsurf.o $(QOBJ)/gl_rmain.o $(QOBJ)/gl_rmisc.o \
-    $(QOBJ)/gl_vidamiga.o $(QOBJ)/gl_warp.o: $(QSRC)/gl_shaders.h
+    $(QOBJ)/gl_vidamiga.o $(QOBJ)/gl_warp.o $(QOBJ)/shaderlate.o $(QOBJ)/videolate.o: $(QSRC)/gl_shaders.h
 
 $(QOBJ)/net_bsdsocket.o: $(QSRC)/net_bsdsocket.c $(QDEPS) | $(QOBJ)
 	$(CC) $(QCFLAGS) -D__NO_NET_API -c $< -o $@

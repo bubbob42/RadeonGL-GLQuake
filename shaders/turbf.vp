@@ -1,0 +1,76 @@
+!!ARBvp1.0
+# turbf.vp -- turb.vp (the warp of GLQuake's water, lava, slime and
+# teleporters on the R200) with linear fog worked out in the program, for
+# gl_fog 1 (2026-12-12; RadeonGL docs/concept-lerp-effects-2026-12.md, route
+# A). Bound instead of turb.vp while gl_fog is on (gl_shaders.c Sh_TurbOn);
+# everything but the fog factor is turb.vp's, instruction for instruction.
+# Why the factor goes to the secondary colour's alpha: alerpf.vp.
+#
+# The warp (EmitWaterPolys):
+#
+#   s = (os + 8 sin(ot / 8 + realtime)) / 64
+#   t = (ot + 8 sin(os / 8 + realtime)) / 64
+#
+# The sines as in turb.vp: f = frac(angle / 2pi + 1/2), u = 2f - 1,
+# s = 4u(1 - |u|), then s + 0.225 (s|s| - s).
+#
+# Inputs:      vertex.position, vertex.texcoord[0] (os, ot)
+# Parameters:  program.local[0].x  realtime wrapped to [0, 2pi)
+#              program.local[1]    the colour, (1, 1, 1, r_wateralpha)
+#              program.env[0]      (-1 / (end - start), end / (end - start),
+#                                  0, 1); (0, 1, 0, 1) when end = start
+# Unit 1 is on with a white texel (the world's vertex layout, which RadeonGL
+# 0.60 keys in its upload cache): its coordinates written as constants.
+#
+#   fog factor              = clamp((end - d) / (end - start), 0, 1), d = clip
+#                             w (the eye distance)
+#   result.color.secondary  = that factor in all four lanes
+
+ATTRIB p      = vertex.position;
+ATTRIB st     = vertex.texcoord[0];
+PARAM  k      = program.local[0];
+PARAM  col    = program.local[1];
+PARAM  fog    = program.env[0];
+PARAM  mvp[4] = { state.matrix.mvp };
+PARAM  c0     = { 0.125, 0.159154943, 0.5, 8.0 };   # 1/8, 1/2pi, 1/2, amplitude
+PARAM  c1     = { 2.0, -1.0, 4.0, 0.225 };          # 2, -1, 4, the refining weight
+PARAM  c2     = { 1.0, 0.015625, 0.0, 1.0 };        # 1, 1/64
+TEMP   a, w, s, q, f;
+
+# the angles: (ot, os) / 8 + time, in turns plus one half (all four lanes
+# written: a lane read before it was written is garbage on the card)
+MAD a, st.yxyx, c0.x, k.x;
+MAD a, a, c0.y, c0.z;
+FRC a, a;
+MAD a, a, c1.x, c1.y;           # u in [-1, 1)
+
+# s = 4u(1 - |u|)
+ABS w, a;
+SUB w, c2.x, w;
+MUL s, a, w;
+MUL s, s, c1.z;
+
+# s = s + 0.225 * (s|s| - s)
+ABS w, s;
+MAD w, s, w, -s;
+MAD s, w, c1.w, s;
+
+# (os + 8 sin(ot..), ot + 8 sin(os..)) / 64
+MAD q, s, c0.w, st.xyxy;
+MUL q, q, c2.y;
+
+DPH result.position.x, p, mvp[0];
+DPH result.position.y, p, mvp[1];
+DPH result.position.z, p, mvp[2];
+DPH result.position.w, p, mvp[3];
+
+SWZ result.texcoord[0], q, x, y, 0, 1;
+SWZ result.texcoord[1], q, 0, 0, 0, 1;     # unit 1: a white texel (R_FlushTurb), any coordinates
+MOV result.color, col;
+
+# the fog factor from clip w
+DPH f.x, p, mvp[3];
+MAD f.x, f.x, fog.x, fog.y;
+MIN f.x, f.x, fog.w;
+MAX result.color.secondary, f.xxxx, fog.zzzz;
+END

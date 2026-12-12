@@ -29,7 +29,17 @@
  *                        model; 0: off after each model, the A/B)
  *   gl_sh_turbsize  256  their subdivision while the card warps them (at
  *                        map load; gl_subdivide_size, 1024, otherwise)
- * With gl_fog on both stay on the 68k: the programs write no fog factor.
+ *
+ * Fog (2026-12-12; RadeonGL docs/concept-lerp-effects-2026-12.md): under a
+ * vertex program the R200 computes no fog factor, and the pixel side would
+ * mix by one nobody wrote (the solid fog colour). So with gl_fog on each
+ * effect binds its fog variant -- alerpf.vp, uwarpf.vp, turbf.vp: the same
+ * program plus the factor in the secondary colour's alpha, which the R200's
+ * own fog stage reads -- and their program.env[0] is set once a frame. The
+ * variants are files beside GLQuake (fogvp/, read by shaderlate.c: as
+ * arrays in the program they cost 0.3-0.7 % with fog off); an effect whose
+ * variant is missing stays on the 68k under fog, which the fixed function
+ * fogs.
  */
 
 #include "quakedef.h"
@@ -60,12 +70,15 @@ int		sh_lerp;
 static int	sh_lerp_on;	// alerp.vp enabled now (until Sh_LerpFlush)
 static int	sh_lerp_batch;	// Sh_LerpBatch: Sh_LerpOff leaves it on
 
-static ULONG	sh_uwarp;	// the program object, 0: none
-static int	sh_uwarp_ok;	// loaded and accepted
+/* The program objects, 0: none (no library, or refused). Each fog variant
+ * takes the place of the flag "loaded" it replaced (the object is the
+ * flag), so this object's zeroed data keeps its size. */
+static ULONG	sh_uwarp;	// uwarp.vp
+static ULONG	sh_uwarpf;	// uwarpf.vp, bound while gl_fog is on (shaderlate.c)
 static ULONG	sh_turbp;	// turb.vp
-static int	sh_turb_ok;
+static ULONG	sh_turbpf;	// turbf.vp
 static ULONG	sh_alerp;	// alerp.vp
-static int	sh_lerp_ok;
+static ULONG	sh_alerpf;	// alerpf.vp
 
 void Sh_RegisterCvars (void)
 {
@@ -77,42 +90,11 @@ void Sh_RegisterCvars (void)
 	Cvar_RegisterVariable (&gl_sh_lerpbatch);
 }
 
-// one program from a compiled blob; true when the library took it
-static qboolean Sh_LoadProgram (ULONG *prog, const unsigned char *rvp, LONG len, const char *name)
-{
-	GLenum	err;
-
-	while (glGetError () != GL_NO_ERROR)
-		;
-
-	r2sGenProgramsARB (1, prog);
-	r2sBindProgramARB (GL_VERTEX_PROGRAM_ARB, *prog);
-	r2sProgramStringARB (GL_VERTEX_PROGRAM_ARB, GL_PROGRAM_FORMAT_RVP_RGL, len, rvp);
-	err = glGetError ();
-	r2sBindProgramARB (GL_VERTEX_PROGRAM_ARB, 0);
-
-	if (err != GL_NO_ERROR)
-	{
-		CONST_STRPTR	why = r2sGetProgramErrorStringARB ();
-
-		Con_Printf ("card effects: %s refused (0x%x%s%s)\n", name, (unsigned) err,
-			(why && why[0]) ? ": " : "", (why && why[0]) ? (const char *) why : "");
-		r2sDeleteProgramsARB (1, prog);
-		*prog = 0;
-		return false;
-	}
-
-	return true;
-}
-
 void Sh_Init (void)
 {
 	sh_underwater = 0;
-	sh_uwarp_ok = 0;
 	sh_turb = 0;
-	sh_turb_ok = 0;
 	sh_lerp = 0;
-	sh_lerp_ok = 0;
 	sh_lerp_on = 0;
 	sh_lerp_batch = 0;
 
@@ -127,12 +109,23 @@ void Sh_Init (void)
 		return;
 	}
 
-	sh_uwarp_ok = Sh_LoadProgram (&sh_uwarp, UWARP_RVP, sizeof(UWARP_RVP), "uwarp.vp");
-	sh_turb_ok = Sh_LoadProgram (&sh_turbp, TURB_RVP, sizeof(TURB_RVP), "turb.vp");
-	sh_lerp_ok = Sh_LoadProgram (&sh_alerp, ALERP_RVP, sizeof(ALERP_RVP), "alerp.vp");
+	Sh_LoadProgram (&sh_uwarp, UWARP_RVP, sizeof(UWARP_RVP), "uwarp.vp");
+	Sh_LoadProgram (&sh_turbp, TURB_RVP, sizeof(TURB_RVP), "turb.vp");
+	Sh_LoadProgram (&sh_alerp, ALERP_RVP, sizeof(ALERP_RVP), "alerp.vp");
 	Con_Printf ("card effects: %s %d.%d%s%s%s\n", R200SHADERS_NAME, R200ShadersBase->lib_Version,
-		R200ShadersBase->lib_Revision, sh_uwarp_ok ? ", underwater warp" : "",
-		sh_turb_ok ? ", water warp" : "", sh_lerp_ok ? ", model interpolation" : "");
+		R200ShadersBase->lib_Revision, sh_uwarp ? ", underwater warp" : "",
+		sh_turbp ? ", water warp" : "", sh_alerp ? ", model interpolation" : "");
+	ShaderLate_Load (&sh_uwarpf, &sh_turbpf, &sh_alerpf);	// the fog variants
+}
+
+// out of line: inlined six times it would grow this object
+static void __attribute__((noinline)) Sh_Delete (ULONG *prog)
+{
+	if (*prog)
+	{
+		r2sDeleteProgramsARB (1, prog);
+		*prog = 0;
+	}
 }
 
 void Sh_Shutdown (void)
@@ -141,44 +134,63 @@ void Sh_Shutdown (void)
 		return;
 
 	r2sDisable (GL_VERTEX_PROGRAM_ARB);
+	Sh_Delete (&sh_uwarp);
+	Sh_Delete (&sh_uwarpf);
+	Sh_Delete (&sh_turbp);
+	Sh_Delete (&sh_turbpf);
+	Sh_Delete (&sh_alerp);
+	Sh_Delete (&sh_alerpf);
 
-	if (sh_uwarp)
-	{
-		r2sDeleteProgramsARB (1, &sh_uwarp);
-		sh_uwarp = 0;
-	}
-
-	if (sh_turbp)
-	{
-		r2sDeleteProgramsARB (1, &sh_turbp);
-		sh_turbp = 0;
-	}
-
-	if (sh_alerp)
-	{
-		r2sDeleteProgramsARB (1, &sh_alerp);
-		sh_alerp = 0;
-	}
-
-	sh_lerp_ok = 0;
 	sh_lerp = 0;
 	sh_lerp_on = 0;
 	sh_lerp_batch = 0;
-
-	sh_uwarp_ok = 0;
 	sh_underwater = 0;
-	sh_turb_ok = 0;
 	sh_turb = 0;
 	CloseLibrary (R200ShadersBase);
 	R200ShadersBase = NULL;
 }
 
+/* At map load (GL_SubdivideSurface): will the card warp the water? Then it
+ * is subdivided by gl_sh_turbsize. Switched off later, the 68k draws that
+ * finer water until the next map. */
+int Sh_TurbAtLoad (void)
+{
+	return sh_turbp && gl_shaders.value && gl_sh_turb.value && (!gl_fog.value || sh_turbpf);
+}
+
+/* 2026-12-12: the fog work moved the program loader to shaderlate.c and
+ * changed Sh_BeginFrame. This pad in front of Sh_BeginFrame puts the
+ * functions behind it (Sh_UnderwaterOn .. Sh_LerpBatch, called per frame,
+ * per water chain and per model) at shaders-menu's (fe1e0b8) addresses, and
+ * so keeps the object exactly at fe1e0b8's size -- code and constants; data
+ * and zeroed data are unchanged -- so that nothing linked behind it moves
+ * (mathlib68k, the sound mixer, libnix: the 68060's cache sets). The sizes
+ * per processor, measured against fe1e0b8's objects (m68k-amigaos-nm -n,
+ * m68k-amigaos-size). */
+#if defined(__mc68060__)
+#define SH_PAD_TEXT	128
+#elif defined(__mc68040__)
+#define SH_PAD_TEXT	80
+#else
+#error "gl_shaders.c: no pad size for this processor -- measure it against fe1e0b8's gl_shaders.o"
+#endif
+const char	Sh_LayoutPad[SH_PAD_TEXT] = {1};
+
+/* The frame's program for each effect, 0: the 68k draws it. Under gl_fog
+ * the variant, missing variant = 0 (the fixed function fogs the 68k's). The
+ * object is the flag the draw paths test (sh_underwater, sh_turb, sh_lerp),
+ * so the On functions bind it as before and keep their shape. */
+#define SH_PICK(plain, fog)	(gl_fog.value ? (fog) : (plain))
+
 void Sh_BeginFrame (void)
 {
 	Sh_LerpBatch (0);	// never a program left on into a new frame
-	sh_underwater = sh_uwarp_ok && gl_shaders.value && gl_sh_underwater.value && !gl_fog.value;
-	sh_turb = sh_turb_ok && gl_shaders.value && gl_sh_turb.value && !gl_fog.value;
-	sh_lerp = sh_lerp_ok && gl_shaders.value && gl_sh_lerp.value && !gl_fog.value;
+	sh_underwater = sh_uwarp && gl_shaders.value && gl_sh_underwater.value ? SH_PICK (sh_uwarp, sh_uwarpf) : 0;
+	sh_turb = sh_turbp && gl_shaders.value && gl_sh_turb.value ? SH_PICK (sh_turbp, sh_turbpf) : 0;
+	sh_lerp = sh_alerp && gl_shaders.value && gl_sh_lerp.value ? SH_PICK (sh_alerp, sh_alerpf) : 0;
+
+	if (gl_fog.value)
+		ShaderLate_FogParam ();	// the variants' program.env[0] (when one runs)
 }
 
 // realtime wrapped to [0, 2 pi): the sines repeat, and a wrapped angle keeps
@@ -199,7 +211,7 @@ void Sh_UnderwaterOn (void)
 	k[0] = Sh_Time ();
 	k[1] = k[2] = k[3] = 0.0f;
 
-	r2sBindProgramARB (GL_VERTEX_PROGRAM_ARB, sh_uwarp);
+	r2sBindProgramARB (GL_VERTEX_PROGRAM_ARB, sh_underwater);
 	r2sProgramLocalParameter4fvARB (GL_VERTEX_PROGRAM_ARB, 0, k);
 	r2sEnable (GL_VERTEX_PROGRAM_ARB);
 }
@@ -219,7 +231,7 @@ void Sh_TurbOn (float alpha)
 	col[0] = col[1] = col[2] = 1.0f;	// the colour R_DrawWaterSurfaces sets (glColor4f)
 	col[3] = alpha;
 
-	r2sBindProgramARB (GL_VERTEX_PROGRAM_ARB, sh_turbp);
+	r2sBindProgramARB (GL_VERTEX_PROGRAM_ARB, sh_turb);
 	r2sProgramLocalParameter4fvARB (GL_VERTEX_PROGRAM_ARB, 0, k);
 	r2sProgramLocalParameter4fvARB (GL_VERTEX_PROGRAM_ARB, 1, col);
 	r2sEnable (GL_VERTEX_PROGRAM_ARB);
@@ -230,13 +242,10 @@ void Sh_TurbOff (void)
 	r2sDisable (GL_VERTEX_PROGRAM_ARB);
 }
 
-/* At map load (GL_SubdivideSurface): will the card warp the water? Then it
- * is subdivided by gl_sh_turbsize. Switched off later, the 68k draws that
- * finer water until the next map. */
-int Sh_TurbAtLoad (void)
-{
-	return sh_turb_ok && gl_shaders.value && gl_sh_turb.value && !gl_fog.value;
-}
+/* Sh_TurbAtLoad's old place (64 bytes on both processors): the function
+ * itself grew on the 68040 and moved in front of Sh_LayoutPad, so this
+ * keeps Sh_TurbSubdivide .. Sh_LerpBatch at fe1e0b8's addresses */
+const char	Sh_LayoutGap[64] = {1};
 
 float Sh_TurbSubdivide (void)
 {
@@ -265,7 +274,7 @@ void Sh_LerpOn (float blend, const float *light)
 		return;
 	}
 
-	r2sBindProgramARB (GL_VERTEX_PROGRAM_ARB, sh_alerp);
+	r2sBindProgramARB (GL_VERTEX_PROGRAM_ARB, sh_lerp);
 	r2sProgramLocalParameter4fvARB (GL_VERTEX_PROGRAM_ARB, 0, k);
 	r2sProgramLocalParameter4fvARB (GL_VERTEX_PROGRAM_ARB, 1, l);
 	r2sEnable (GL_VERTEX_PROGRAM_ARB);

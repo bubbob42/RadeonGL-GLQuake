@@ -1,0 +1,74 @@
+!!ARBvp1.0
+# uwarpf.vp -- uwarp.vp (GLQuake's underwater warp on the R200) with linear
+# fog worked out in the program, for gl_fog 1 (2026-12-12; RadeonGL
+# docs/concept-lerp-effects-2026-12.md, route A). Bound instead of uwarp.vp
+# while gl_fog is on (gl_shaders.c Sh_UnderwaterOn); everything but the fog
+# factor is uwarp.vp's, instruction for instruction. Why the factor goes to
+# the secondary colour's alpha: alerpf.vp.
+#
+# The warp (R_DrawUnderwaterQueued, DrawGLWaterPoly):
+#
+#   temp = sin(z * 0.05 + realtime)
+#   x'   = x + 8 * sin(y * 0.05 + realtime) * temp
+#   y'   = y + 8 * sin(x * 0.05 + realtime) * temp
+#   z'   = z
+#
+# The sines as in uwarp.vp: f = frac(angle / 2pi + 1/2), u = 2f - 1,
+# sin(pi * u) ~ s = 4u(1 - |u|), then s + 0.225 * (s|s| - s).
+#
+# Inputs:      vertex.position, vertex.texcoord[0] (the surface texture),
+#              vertex.texcoord[1] (the lightmap page)
+# Parameters:  program.local[0].x  realtime wrapped to [0, 2pi)
+#              program.env[0]      (-1 / (end - start), end / (end - start),
+#                                  0, 1); (0, 1, 0, 1) when end = start
+#
+#   fog factor              = clamp((end - d) / (end - start), 0, 1), d = clip
+#                             w of the warped vertex (the eye distance)
+#   result.color.secondary  = that factor in all four lanes
+
+ATTRIB p      = vertex.position;
+PARAM  k      = program.local[0];
+PARAM  fog    = program.env[0];
+PARAM  mvp[4] = { state.matrix.mvp };
+PARAM  c0     = { 0.05, 0.159154943, 0.5, 8.0 };    # warp scale, 1/2pi, 1/2, amplitude
+PARAM  c1     = { 2.0, -1.0, 4.0, 0.225 };          # 2, -1, 4, the refining weight
+PARAM  c2     = { 1.0, 0.0, 0.0, 1.0 };
+TEMP   a, w, s, q, f;
+
+# the three angles: (y, x, z) * 0.05 + time, in turns plus one half (all four
+# lanes written: a lane read before it was written is garbage on the card)
+MAD a, p.yxzz, c0.x, k.x;
+MAD a, a, c0.y, c0.z;
+FRC a, a;
+MAD a, a, c1.x, c1.y;           # u in [-1, 1)
+
+# s = 4u(1 - |u|)
+ABS w, a;
+SUB w, c2.x, w;
+MUL s, a, w;
+MUL s, s, c1.z;
+
+# s = s + 0.225 * (s|s| - s)
+ABS w, s;
+MAD w, s, w, -s;
+MAD s, w, c1.w, s;
+
+# x + 8 sin(y..) sin(z..), y + 8 sin(x..) sin(z..), z unchanged
+MOV q.zw, p.zzzw;                # first: the MAD below reads all of q
+MUL q.xy, s, s.z;
+MAD q.xy, q, c0.w, p;
+
+DPH result.position.x, q, mvp[0];
+DPH result.position.y, q, mvp[1];
+DPH result.position.z, q, mvp[2];
+DPH result.position.w, q, mvp[3];
+
+SWZ result.texcoord[0], vertex.texcoord[0], x, y, 0, 1;
+SWZ result.texcoord[1], vertex.texcoord[1], x, y, 0, 1;
+
+# the fog factor from clip w
+DPH f.x, q, mvp[3];
+MAD f.x, f.x, fog.x, fog.y;
+MIN f.x, f.x, fog.w;
+MAX result.color.secondary, f.xxxx, fog.zzzz;
+END

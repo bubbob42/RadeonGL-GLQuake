@@ -40,7 +40,12 @@ From `RadeonGL/lib/r2s/README.md` and the 2026-12-03 audit:
   - inputs are only `vertex.position`, `vertex.normal`, `vertex.color`
     and `vertex.texcoord[n].xy` of units with a texture enabled;
   - `OPTION ARB_position_invariant` is supported;
-  - `result.fogcoord` can be written.
+  - `result.fogcoord` can be written, but on RadeonGL v1 it reaches no
+    pixel (corrected 2026-12-12: no code routes it to the fog stage, see
+    RadeonGL docs/concept-lerp-effects-2026-12.md, section 2.1). Fog
+    under a program goes through the secondary colour's alpha instead:
+    `result.color.secondary.w` = the fog factor, which the R200's own fog
+    stage reads (GLBench shader.vp.fog, PASS on the card with 0.61).
 - **No sine.** ARB_vertex_program has no SIN, and neither does the R200's
   vertex engine. Every warp below needs a sine, so the programs compute
   it with a polynomial: FRC for the range, a parabola, and one refining
@@ -127,7 +132,8 @@ only the look.
   - x += 8 · sin(y) · sin(z), y += 8 · sin(x) · sin(z);
   - the MVP;
   - texture and lightmap coordinates passed on unchanged;
-  - `result.fogcoord` in a fog variant.
+  - a fog variant (2026-12-12: `uwarpf.vp`, the factor in
+    `result.color.secondary.w`; section 5).
 - **Time** is `realtime` wrapped modulo 2π, sent as a local parameter
   once a frame. The sine repeats every 2π, so wrapping changes nothing,
   and it keeps a float precise after hours of play.
@@ -416,8 +422,33 @@ can go anywhere (a direct A/B against tcl-flush, then a pad).
 - **A refused program** gets one console line with
   `r2sGetProgramErrorStringARB()`, and that effect stays on its
   fallback.
-- **Fog** (`gl_fog 1`): every program has a variant that writes
-  `result.fogcoord`, chosen when fog changes.
+- **Fog** (`gl_fog 1`; corrected 2026-12-12): every program has a
+  variant -- `alerpf.vp`, `uwarpf.vp`, `turbf.vp` -- with four more
+  instructions that write the fog factor clamp((end - d) / (end -
+  start), 0, 1), d = clip w (the eye distance: GLQuake projects with
+  glFrustum only), into `result.color.secondary.w`. The R200's fog stage
+  mixes by that alpha, as it does for the fixed function.
+  `result.fogcoord`, planned here first, reaches no pixel on RadeonGL v1.
+  `Sh_BeginFrame` picks each effect's program for the frame -- the
+  variant while `gl_fog` is on -- into `sh_underwater`, `sh_turb` and
+  `sh_lerp` (0: the 68k), which the On functions bind, so they keep
+  shaders-menu's code and addresses; the variants'
+  parameter `program.env[0]` = (-1 / (end - start), end / (end
+  - start), 0, 1) is set once a frame from `gl_fogstart` and `gl_fogend`.
+  The variants are files, `fogvp/uwarpf.rvp`, `turbf.rvp` and
+  `alerpf.rvp` beside GLQuake (the release installs them), read at
+  `Sh_Init` by the late module `shaderlate.c`; a variant that is missing
+  or refused leaves its effect on the 68k under fog, as every effect did
+  before, and the console names it. **Why files** (MEASURED on Hamiller,
+  2026-12-12, fog and interpolation off, rotated series of six load
+  addresses): with the three programs as arrays in the program, GLQuake
+  was 0.3-0.7 % slower than shaders-menu, although every function that
+  runs a frame sat at shaders-menu's address (candidate C: no better). A
+  control with nothing but 10.65 KB of dead code linked last -- the
+  arrays' size -- was as slow (demo1 +0.59 %, t 3.5); the build that reads
+  the files (code hunk +1.7 KB) was as fast as shaders-menu (demo1
+  -0.33 %, demo2 -0.27 %). The code hunk's size moves where its data
+  lands against it, which the load-address pads do not randomize.
 - **Build:** the `.vp` sources live in `shaders/`. The generated `.h`
   arrays are committed, so a GLQuake build needs no Python. RadeonGL's
   `gmake glquake` gets a rule to regenerate them. The 68040 build gains

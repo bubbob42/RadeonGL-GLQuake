@@ -31,6 +31,8 @@ F=$D/Files                              # no icon: out of sight, the Installer's
 rm -rf "$STAGE"
 mkdir -p "$D/Source" "$F"
 cp "$R/dist/Quake/GLQuake" "$R/dist/Quake/GLQuake040" "$R/dist/Quake/QuakeLauncher" "$F/"
+mkdir -p "$F/fogvp"                     # 1.10: the card effects' fog programs (shaderlate.c)
+cp "$R/dist/Quake/fogvp/uwarpf.rvp" "$R/dist/Quake/fogvp/turbf.rvp" "$R/dist/Quake/fogvp/alerpf.rvp" "$F/fogvp/"
 cp package/PlayQuake package/PlayQuake.info package/QuakeLauncher.info "$F/"
 cp package/QuakeDrawer.info "$F/QuakeDrawer.info"   # the Installer gives the Quake drawer this icon (its own window: tools/layout_drawers.sh)
 chmod 755 "$F/GLQuake" "$F/GLQuake040" "$F/QuakeLauncher" "$F/PlayQuake"   # LhA takes the host mode
