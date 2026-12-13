@@ -46,3 +46,17 @@ qboolean Sbar_OneRow (void);	// true when the inventory row is drawn
 void Sbar_OneRowNext (void);	// from the inventory row to the status row
 void Sbar_OneRowEnd (void);	// and the deathmatch mini scoreboard
 void Sbar_MiniDeathmatchOverlay (void);
+
+// the status bar from a cache (sbarcache.c, 2026-12-13): Sbar_Draw's helpers
+// note what the bar shows (Sbar_Rec*), and each part of the bar is drawn as
+// one vertex array from texture pages, rebuilt only when what it shows changes
+void Sbar_CacheInit (void);	// sbar_cache, -nosbarcache
+void Sbar_CacheBegin (void);	// Sbar_OneRow: the ops are noted from here
+void Sbar_CacheFlush (void);	// a part of the bar is done
+void Sbar_CacheEnd (void);	// the bar is done
+qpic_t *Sbar_PicFromWad (char *name);	// Draw_PicFromWad, with a copy of the pixels
+void Sbar_RecPic (int x, int y, qpic_t *pic);
+void Sbar_RecTransPic (int x, int y, qpic_t *pic);
+void Sbar_RecChar (int x, int y, int num);
+void Sbar_RecString (int x, int y, char *str);
+void Sbar_RecFill (int x, int y, int w, int h, int c);

@@ -47,10 +47,12 @@ void Sbar_OneRowInit (void)
 	sbar_onerow.string = "1";
 	sbar_onerow.archive = true;
 	Cvar_RegisterVariable (&sbar_onerow);
+	Sbar_CacheInit ();	/* sbar_cache: the status bar from a cache (sbarcache.c) */
 }
 
 qboolean Sbar_OneRow (void)
 {
+	Sbar_CacheBegin ();	/* the ops of the bar are noted from here (sbarcache.c) */
 	sbar_onerow_on = 0;
 
 	if (!sbar_onerow.value || sb_lines != 24 || vid.width < 640 || cl.intermission)
@@ -65,12 +67,16 @@ qboolean Sbar_OneRow (void)
 
 void Sbar_OneRowNext (void)
 {
+	Sbar_CacheFlush ();	/* the inventory row is drawn, before the modelview moves */
+
 	if (sbar_onerow_on)
 		glTranslatef (320.f, -24.f, 0.f);	// both cases: status minus inventory
 }
 
 void Sbar_OneRowEnd (void)
 {
+	Sbar_CacheEnd ();	/* the status row is drawn, before the modelview is popped */
+
 	if (sbar_onerow_on)
 		glPopMatrix ();
 

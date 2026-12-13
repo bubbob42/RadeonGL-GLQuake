@@ -114,6 +114,9 @@ void Sbar_Changed (void)
 Sbar_Init
 ===============
 */
+/* 2026-12-13: the pictures are noted for the status bar cache (sbarcache.c) */
+#define Draw_PicFromWad Sbar_PicFromWad
+
 void Sbar_Init (void)
 {
   	int   i;
@@ -278,10 +281,10 @@ Sbar_DrawPic
 void Sbar_DrawPic (int x, int y, qpic_t *pic)
 {
   	if (cl.gametype == GAME_DEATHMATCH)
-    		Draw_Pic (x /* + ((vid.width - 320)>>1)*/, y + (vid.height-SBAR_HEIGHT), pic);
+    		Sbar_RecPic (x /* + ((vid.width - 320)>>1)*/, y + (vid.height-SBAR_HEIGHT), pic);
 
   	else
-    		Draw_Pic (x + ((vid.width - 320)>>1), y + (vid.height-SBAR_HEIGHT), pic);
+    		Sbar_RecPic (x + ((vid.width - 320)>>1), y + (vid.height-SBAR_HEIGHT), pic);
 }
 
 #if 0 // to test
@@ -303,10 +306,10 @@ Sbar_DrawTransPic
 void Sbar_DrawTransPic (int x, int y, qpic_t *pic)
 {
   	if (cl.gametype == GAME_DEATHMATCH)
-    		Draw_TransPic (x /*+ ((vid.width - 320)>>1)*/, y + (vid.height-SBAR_HEIGHT), pic);
+    		Sbar_RecTransPic (x /*+ ((vid.width - 320)>>1)*/, y + (vid.height-SBAR_HEIGHT), pic);
 
   	else
-    		Draw_TransPic (x + ((vid.width - 320)>>1), y + (vid.height-SBAR_HEIGHT), pic);
+    		Sbar_RecTransPic (x + ((vid.width - 320)>>1), y + (vid.height-SBAR_HEIGHT), pic);
 }
 
 /*
@@ -319,10 +322,10 @@ Draws one solid graphics character
 void Sbar_DrawCharacter (int x, int y, int num)
 {
   	if (cl.gametype == GAME_DEATHMATCH)
-    		Draw_Character ( x /*+ ((vid.width - 320)>>1) */ + 4 , y + vid.height-SBAR_HEIGHT, num);
+    		Sbar_RecChar ( x /*+ ((vid.width - 320)>>1) */ + 4 , y + vid.height-SBAR_HEIGHT, num);
 
   	else
-    		Draw_Character ( x + ((vid.width - 320)>>1) + 4 , y + vid.height-SBAR_HEIGHT, num);
+    		Sbar_RecChar ( x + ((vid.width - 320)>>1) + 4 , y + vid.height-SBAR_HEIGHT, num);
 }
 
 /*
@@ -333,10 +336,10 @@ Sbar_DrawString
 void Sbar_DrawString (int x, int y, char *str)
 {
   	if (cl.gametype == GAME_DEATHMATCH)
-    		Draw_String (x /*+ ((vid.width - 320)>>1)*/, y+ vid.height-SBAR_HEIGHT, str);
+    		Sbar_RecString (x /*+ ((vid.width - 320)>>1)*/, y+ vid.height-SBAR_HEIGHT, str);
 
   	else
-    		Draw_String (x + ((vid.width - 320)>>1), y+ vid.height-SBAR_HEIGHT, str);
+    		Sbar_RecString (x + ((vid.width - 320)>>1), y+ vid.height-SBAR_HEIGHT, str);
 }
 
 /*
@@ -593,8 +596,8 @@ void Sbar_DrawScoreboard (void)
     		top = Sbar_ColorForMap (top);
     		bottom = Sbar_ColorForMap (bottom);
 
-    		Draw_Fill ( x*8+10 + ((vid.width - 320)>>1), y + vid.height - SBAR_HEIGHT, 28, 4, top);
-    		Draw_Fill ( x*8+10 + ((vid.width - 320)>>1), y+4 + vid.height - SBAR_HEIGHT, 28, 4, bottom);
+    		Sbar_RecFill ( x*8+10 + ((vid.width - 320)>>1), y + vid.height - SBAR_HEIGHT, 28, 4, top);
+    		Sbar_RecFill ( x*8+10 + ((vid.width - 320)>>1), y+4 + vid.height - SBAR_HEIGHT, 28, 4, bottom);
 
   		// draw text
     		for (j=0 ; j<20 ; j++)
@@ -979,8 +982,8 @@ void Sbar_DrawFrags (void)
     		top = Sbar_ColorForMap (top);
     		bottom = Sbar_ColorForMap (bottom);
 
-    		Draw_Fill (xofs + x*8 + 10, y, 28, 4, top);
-    		Draw_Fill (xofs + x*8 + 10, y+4, 28, 3, bottom);
+    		Sbar_RecFill (xofs + x*8 + 10, y, 28, 4, top);
+    		Sbar_RecFill (xofs + x*8 + 10, y+4, 28, 3, bottom);
 
   		// draw number
     		sprintf (num, "%3i",f);
@@ -1039,8 +1042,8 @@ void Sbar_DrawFace (void)
       			xofs = ((vid.width - 320)>>1) + 113;
 
     		Sbar_DrawPic (112, 0, rsb_teambord);
-    		Draw_Fill (xofs, vid.height-SBAR_HEIGHT+3, 22, 9, top);
-    		Draw_Fill (xofs, vid.height-SBAR_HEIGHT+12, 22, 9, bottom);
+    		Sbar_RecFill (xofs, vid.height-SBAR_HEIGHT+3, 22, 9, top);
+    		Sbar_RecFill (xofs, vid.height-SBAR_HEIGHT+12, 22, 9, bottom);
 
     		// draw number
     		f = s->frags;

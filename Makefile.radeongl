@@ -83,7 +83,10 @@ QOBJS := $(addprefix $(QOBJ)/,$(addsuffix .o,$(QFILES) $(QEXTRA) $(QASFILES) mat
 # (gl_rsurf.c keeps its size; lightroom.h).
 # 2026-12-12: shaderlate.c, the card effects' fog variants and their blobs
 # (gl_shaders.c keeps its size: its pad, Sh_LayoutPad).
-QLATE := $(QOBJ)/sbarlate.o $(QOBJ)/videolate.o $(QOBJ)/lightlate.o $(QOBJ)/shaderlate.o
+# 2026-12-13: sbarcache.c, the status bar from a cache (sbar.c keeps its size:
+# its calls only name other functions; no initialised data, so that the
+# linker's data and BSS do not move), the very last.
+QLATE := $(QOBJ)/sbarlate.o $(QOBJ)/videolate.o $(QOBJ)/lightlate.o $(QOBJ)/shaderlate.o $(QOBJ)/sbarcache.o
 QLIBS := -L$(SDK)/lib -lminigl -lm -lamiga \
          -Wl,--start-group -lnix20 -lnixmain -lnix -lstubs -lamiga -lgcc -lm -Wl,--end-group
 
