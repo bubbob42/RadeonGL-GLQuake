@@ -2,14 +2,14 @@ Short:        GLQuake for R200 Radeons on 68k
 Uploader:     marcus.gerards@googlemail.com (Marcus Gerards)
 Author:       id Software, D. Boon, S. Haeuser, Cowcat, M. Gerards et al.
 Type:         game/shoot
-Version:      1.10
+Version:      1.11
 Architecture: m68k-amigaos >= 3.1
 Distribution: Aminet
 Replaces:     game/shoot/GLQuakeR200.lha
 Requires:     R200 Radeon, driver/video/RadeonGL.lha, 68040+ FPU, Quake data
 Kurz:         GLQuake fuer R200-Radeons am 68k
 
-GLQuake for R200 68k  --  RadeonGL edition 1.10  --  12.12.2026
+GLQuake for R200 68k  --  RadeonGL edition 1.11  --  18.12.2026
 
 
 WHAT IT IS
@@ -30,6 +30,10 @@ drawing instead of RadeonGL's extension.
 WHAT IS NEW AGAINST THE ARCHIVE IT COMES FROM
 
 Features:
+  - a faster status bar (1.11): drawn in one go from two texture pages
+    and rebuilt only when it changes, the same picture (demo1 at
+    640 x 480 33.7 -> 34.3 fps, demo2 39.4 -> 40.3 fps; on a PiStorm
+    about 2 % too)
   - card effects on the Radeon with RadeonGL 0.61 (r200shaders.library):
     the underwater warp (demo2 at 640 x 480 31.1 -> 39.5 fps), water,
     lava, slime and teleporters in a finer mesh, and model interpolation
@@ -132,7 +136,8 @@ pace, not the Radeon. 1.9.1 changes only the drawing of what is seen under
 water: demo2, whose fight is under water, 29.0 -> 30.8 fps at 640 x 480;
 demo1 within its noise. 1.10's card effects (RadeonGL 0.61): the
 underwater warp on the card takes demo2 at 640 x 480 from 31.1 to
-39.5 fps; with fog and interpolation off the rest costs nothing.
+39.5 fps; with fog and interpolation off the rest costs nothing. 1.11's
+status bar: demo1 at 640 x 480 33.7 -> 34.3 fps, demo2 39.4 -> 40.3 fps.
 
 Display sync in 1.5, demo1, RadeonGL 0.14 (14 November 2026):
 
@@ -192,6 +197,10 @@ id Software. The game data is not included.
 
 
 HISTORY
+
+1.11 (18.12.2026)
+  - a faster status bar: drawn from a cache, rebuilt only when it changes
+    (demo1 at 640 x 480 33.7 -> 34.3 fps), the same picture
 
 1.10 (12.12.2026)
   - card effects on the Radeon (RadeonGL 0.61): underwater warp, water,

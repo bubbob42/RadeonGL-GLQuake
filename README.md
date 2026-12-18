@@ -1,4 +1,4 @@
-# GLQuake for minigl.library -- RadeonGL edition 1.10
+# GLQuake for minigl.library -- RadeonGL edition 1.11
 
 GLQuake for AmigaOS 3.x on a 68040 or 68060, as a `minigl.library` 29.1
 client (dispatch interface ABI 5). It runs on any `minigl.library` 29.1:
@@ -16,6 +16,16 @@ It is Dennis Boon's and Steffen Häuser's GLQuake from Aminet
 and the 68040, with crash fixes, picture fixes and a faster renderer.
 
 ## What is new against the Aminet release
+
+**A faster status bar** (1.11)
+
+The status bar -- health, armour, ammo, the weapons, the items, the face --
+was some fifty small pictures, each sent to the card on its own in every
+frame. Now its pictures sit on two texture pages, and each part of the bar
+is drawn in one go and rebuilt only when something on it changes; with
+RadeonGL an unchanged bar is not sent again at all. It looks the same.
+demo1 at 640 x 480: 33.7 -> 34.3 fps, demo2: 39.4 -> 40.3 fps.
+`sbar_cache 0` draws it the old way.
 
 **Card effects on the Radeon** (1.10)
 
@@ -287,6 +297,7 @@ New or changed against the Aminet release:
 | `gl_anisotropy 1` / `2` / `4` / `8` / `16` | anisotropic filtering: sharper floors and walls seen at a slant (Video Options > Anisotropy; 1 is off, the default; live; saved in config.cfg; needs a minigl.library with GL_EXT_texture_filter_anisotropic, RadeonGL 0.17 or later; the R200 blends no mip levels under anisotropy, so with Trilinear the mip bands come back. Speed: with RadeonGL 0.20 under 1 % even at 1920 x 1080, 16x no more than 8x; with 0.19 about 3 % (the library's route, not the card)) |
 | `vid_supersample -1` / `0` / `2` / `4` | Video Options > Supersampling: -1 leaves RadeonGL's own `RadeonGLSupersample` alone (the default), 0 off, 2 twice as tall (RadeonGL's `1x2`), 4 twice as wide and tall (`2x2`); set before the screen opens, so from the console it applies from the next start; the menu switches it live (saved; RadeonGL 0.25 and later) |
 | `sbar_onerow 1` / `0` | at Screen size one step below the largest (`viewsize 110`), the weapons and ammo row beside the status row in one row, where the screen's 2D is at least 640 wide (640 x 480 and up, 1280 x 720, 1920 x 1080); in deathmatch the small scoreboard to their right when there is room; 0 is the stock 110: the status row alone (1 is the default; saved) |
+| `sbar_cache 1` / `0` | the status bar drawn from its two texture pages and rebuilt only when it changes (1, the default), or picture by picture as before (0, for comparisons); `-nosbarcache` starts with 0, `-nosbarstatic` leaves RadeonGL's static arrays out of it (1.11) |
 | `menu_video` | opens the Video Modes page (for a key binding) |
 | `gl_shaders 0` / `1` | the card effects off / on (1.10; on by default where RadeonGL 0.61's `r200shaders.library` opens; `-noshaders` does not open it at all) |
 | `gl_sh_underwater`, `gl_sh_turb`, `gl_sh_lerp` `0` / `1` | each card effect on its own: the underwater warp, water/lava/slime/teleporters, model interpolation (all 1, saved) |
@@ -343,6 +354,13 @@ nothing measurable; with fog and interpolation off the fog work costs
 nothing (12 December 2026, RadeonGL 0.61, rotated series over six load
 addresses). Interpolation blended by the card is about 1 % cheaper than
 the 68k's blending; under fog 0.7 % (demo1) and 0.8 % (demo2).
+1.11's status bar from a cache took demo1 at 640 x 480 from 33.7 to
+34.3 fps (1.7 % less time) and demo2 from 39.4 to 40.3 fps (2.2 %); with
+the cache off (`sbar_cache 0`) the new build runs at 1.10's speed
+(13 December 2026, RadeonGL 0.61, rotated series over four load
+addresses, eight runs each). On a PiStorm, with PiStorm3D's
+`minigl.library`, it gains about as much: demo1 at 640 x 480 206 -> 211
+fps, demo2 184 -> 188 fps (18 December 2026, two runs each).
 
 **Display sync in 1.5** (demo1, RadeonGL 0.14, the same session):
 
@@ -416,6 +434,10 @@ Quake icons from Mason's art in `package/art/`.
 
 ## History
 
+- **1.11** (18.12.2026): the status bar drawn from a cache: its pictures
+  on two texture pages, each part of the bar drawn in one go and rebuilt
+  only when it changes (demo1 at 640 x 480 33.7 -> 34.3 fps, demo2 39.4
+  -> 40.3 fps; `sbar_cache 0` for the old way).
 - **1.10** (12.12.2026): card effects on the Radeon with RadeonGL 0.61's
   `r200shaders.library`: the underwater warp (demo2 at 640 x 480 31.1 ->
   39.5 fps), water, lava, slime and teleporters in a finer mesh, and model
