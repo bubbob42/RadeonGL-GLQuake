@@ -69,7 +69,11 @@ typedef struct {
   int     numverts;
   int     numtris;
   int     numframes;
+#ifdef QUAKE_AAR
+  int synctype; /* 32-bit sync type on disk */
+#else
   synctype_t  synctype;
+#endif
   int     flags;
   float   size;
 } mdl_t;
@@ -122,11 +126,19 @@ typedef struct {
 } daliasskininterval_t;
 
 typedef struct {
+#ifdef QUAKE_AAR
+  int type; /* 32-bit alias frame type on disk */
+#else
   aliasframetype_t  type;
+#endif
 } daliasframetype_t;
 
 typedef struct {
+#ifdef QUAKE_AAR
+  int type; /* 32-bit alias skin type on disk */
+#else
   aliasskintype_t type;
+#endif
 } daliasskintype_t;
 
 #define IDPOLYHEADER  (('O'<<24)+('P'<<16)+('D'<<8)+'I')

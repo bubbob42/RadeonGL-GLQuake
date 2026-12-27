@@ -21,7 +21,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 
 #include "quakedef.h"
+#ifndef QUAKE_AAR
 #include <mgl/mglmacros.h>
+#endif
 
 int r_dlightframecount = 0; //
 
@@ -387,6 +389,32 @@ void GL_RenderGlow (glow_t *glow) //surgeon
 
 	radius = glow->radius;
 
+	#ifdef AAR_GL_SCOPE
+
+	// glBegin (GL_TRIANGLE_FAN) with a colour and vertex call per vertex, as one array draw:
+	// the centre in the glow's colour, the rim black with alpha 1 (glColor3f)
+	if (aar_gl_arrays)
+	{
+		float	fan[18 * 7];
+		float	*d = fan;
+
+		d[0] = glow->v[0];	d[1] = glow->v[1];	d[2] = glow->v[2];
+		d[3] = glow->color[0];	d[4] = glow->color[1];	d[5] = glow->color[2];	d[6] = glow->color[3];
+		d += 7;
+
+		for (i=16; i>=0; i--, d += 7)
+		{
+			d[0] = glow->origin[0] + radius * (vright[0] * glowcos[i] + vup[0] * glowsin[i]);
+			d[1] = glow->origin[1] + radius * (vright[1] * glowcos[i] + vup[1] * glowsin[i]);
+			d[2] = glow->origin[2] + radius * (vright[2] * glowcos[i] + vup[2] * glowsin[i]);
+			d[3] = 0;	d[4] = 0;	d[5] = 0;	d[6] = 1;
+		}
+
+		aar_draw_fan_xyzrgba (fan, 18);
+		return;
+	}
+	#endif
+
 	#if 1
 
 	glBegin(GL_TRIANGLE_FAN);
@@ -407,6 +435,7 @@ void GL_RenderGlow (glow_t *glow) //surgeon
 	} 
 
 	glEnd();
+
 
 
 	#else

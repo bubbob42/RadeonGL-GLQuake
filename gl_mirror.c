@@ -2,7 +2,9 @@
 
 #include "quakedef.h"
 
+#ifndef QUAKE_AAR
 #include <mgl/mglmacros.h>
+#endif
 #include "miniglext.h"
 
 qboolean mirror;
@@ -292,8 +294,13 @@ void R_Mirror (void)
 		//glLoadMatrixf (r_base_modelview_matrix); ////
 		glLoadIdentity();
 
+#ifdef QUAKE_AAR
+		glRotatef(-90.f, 1.f, 0.f, 0.f);
+		glRotatef( 90.f, 0.f, 0.f, 1.f);
+#else
 		glRotatefEXTs(-1.f, 0.f, GLROT_100);
 		glRotatefEXTs( 1.f, 0.f, GLROT_001);
+#endif
 		glRotatefEXT (-r_refdef.viewangles[2], GLROT_100);
 		glRotatefEXT (-r_refdef.viewangles[0], GLROT_010);
 		glRotatefEXT (-r_refdef.viewangles[1], GLROT_001);

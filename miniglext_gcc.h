@@ -7,7 +7,9 @@ MiniGL extensions - direct vertexbuffer construction with quake polys and interf
 //#include "quakedef.h"
 
 #include <stddef.h>
+#ifndef QUAKE_AAR
 #include <mgl/gl.h>
+#endif
 
 //#include "miniglext.h"
 

@@ -125,8 +125,11 @@ extern int key_repeats[256];
 extern int key_count;	   // incremented every key event
 extern int key_lastpress;
 
-//void Key_Event (int key, qboolean down);
+#ifdef QUAKE_AAR
+void Key_Event (int key, qboolean down);
+#else
 void Key_Event (int key, qboolean down, int rawkey); // new 2019 - Cowcat
+#endif
 void Key_Init (void);
 void Key_WriteBindings (FILE *f);
 void Key_SetBinding (int keynum, char *binding);

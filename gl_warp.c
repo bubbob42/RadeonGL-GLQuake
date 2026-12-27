@@ -23,7 +23,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "gl_shaders.h"
 #include "r_facecull.h"
 
+#ifndef QUAKE_AAR
 #include <mgl/mglmacros.h>
+#endif
 
 #ifdef __VBCC__
 #include "miniglext.h"
@@ -288,6 +290,15 @@ void EmitWaterPolys (msurface_t *fa)
 		}
 			
 		//glEnd ();
+
+#ifdef QUAKE_AAR
+		if (aar_gl_arrays && p->numverts >= 3)
+		{
+			/* The lightmap slots hold the warped texture coordinates. */
+			aar_draw_poly_st (p->verts[0], VERTEXSIZE, 5, p->numverts);
+			continue;
+		}
+#endif
 
 		glBegin(GL_POLYGON);
 

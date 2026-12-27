@@ -2,6 +2,7 @@
 *.pak
 id1/
 # build products
+/build/aar/
 *.o
 *.a
 GLQuake

@@ -21,12 +21,16 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "quakedef.h"
 #include "r_facecull.h"
+#ifndef QUAKE_AAR
 #include "lightroom.h"
+#endif
 #include "gl_shaders.h"
 
+#ifndef QUAKE_AAR
 #include <mgl/mglmacros.h>
+#endif
 
-#ifdef MINIGL_SHARED_CLIENT
+#if defined(MINIGL_SHARED_CLIENT) || defined(QUAKE_AAR)
 /* RadeonGL: the MiniGLV3D debug header is not in the client SDK; only its
  * D() macro is used here, and that is empty without -DDEBUG anyway. */
 #define D(x)
@@ -106,11 +110,17 @@ unsigned blocklights[18*18];
 
 //static int  active_lightmaps; /*surgeon:static*/
 
+#ifdef QUAKE_AAR
+#include "aar/lm_dirty.h"
+typedef aar_lmrect_t glRect_t;
+static aar_lmrows_t aar_lmrows;	// rows the last R_BuildLightMap[Color] changed in the page array
+#else
 typedef struct glRect_s
 {
 	unsigned char l, t, w, h;
 
 } glRect_t;
+#endif
 
 static	glpoly_t  *lightmap_polys[MAX_LIGHTMAPS];
 static	qboolean  lightmap_modified[MAX_LIGHTMAPS];
@@ -121,6 +131,9 @@ static	int	  allocated[MAX_LIGHTMAPS][BLOCK_WIDTH];
 
 // the lightmap texture data needs to be kept in
 // main memory so texsubimage can update properly
+#ifdef QUAKE_AAR
+byte	lightmaps[4*MAX_LIGHTMAPS*BLOCK_WIDTH*BLOCK_HEIGHT];
+#else
 /* 2026-12-01: allocated at the first level load for this run's format
  * (lightlate.c), not 8 MB of BSS (lightroom.h). Zero-initialised: in this
  * object's BSS, not a common symbol. */
@@ -128,6 +141,7 @@ struct LightmapRoom lightmap_room = { NULL, 0 };
 #define lightmaps (lightmap_room.data)
 typedef char lightroom_fits[(MAX_LIGHTMAPS == LIGHTROOM_MAPS && BLOCK_WIDTH == LIGHTROOM_BLOCK
 			     && BLOCK_HEIGHT == LIGHTROOM_BLOCK) ? 1 : -1];
+#endif
 
 // For gl_texsort 0
 static	msurface_t  *skychain = NULL;
@@ -361,11 +375,17 @@ Combine and scale multiple lightmaps into the 8.8 format in blocklights
 
 void R_BuildLightMapColor (msurface_t *surf, byte *dest, int stride)
 {
+#ifdef QUAKE_AAR
+	int		smax, tmax, i, size, maps;
+#else
 	int		smax, tmax, t, i, j, size, maps, blocksize;
+#endif
 	byte		*lightmap;
 	unsigned	scale, *bl;
+#ifndef QUAKE_AAR
 	unsigned	r, g, b;	//surgeon
 	UWORD		*short_dest;	//surgeon
+#endif
 
 	surf->cached_dlight = (surf->dlightframe == r_framecount);
 
@@ -448,6 +468,30 @@ void R_BuildLightMapColor (msurface_t *surf, byte *dest, int stride)
 	// bound, invert, and shift
 
 store:
+#ifdef QUAKE_AAR
+	switch (gl_lightmap_format)
+	{
+		case GL_RGBA:
+			aar_lm_store_color_rgba (blocklights, dest, stride, smax, tmax, &aar_lmrows);
+			break;
+
+		case GL_ALPHA:
+		case GL_LUMINANCE:
+			aar_lm_store_color_l8 (blocklights, dest, stride, smax, tmax, &aar_lmrows);
+			break;
+
+		case MGL_UNSIGNED_SHORT_4_4_4_4:
+			aar_lm_store_color_4444 (blocklights, dest, stride, smax, tmax, &aar_lmrows);
+			break;
+
+		case MGL_UNSIGNED_SHORT_5_6_5:
+			aar_lm_store_color_565 (blocklights, dest, stride, smax, tmax, &aar_lmrows);
+			break;
+
+		default:
+			Sys_Error ("Bad lightmap format");
+	}
+#else
 	 switch (gl_lightmap_format)
 	 {
 		case GL_RGBA:
@@ -532,16 +576,25 @@ store:
 		default:
 			Sys_Error ("Bad lightmap format");
 	}
+#endif
 }
 
 #endif
 
 void R_BuildLightMap (msurface_t *surf, byte *dest, int stride)
 {
+#ifdef QUAKE_AAR
+	int		smax, tmax, i, size, maps;
+#else
 	int		smax, tmax, t, i, j, size, maps;
+#endif
 	byte		*lightmap;
+#ifdef QUAKE_AAR
+	unsigned	scale;
+#else
 	unsigned	scale, *bl;
 	UWORD		*short_dest; //surgeon
+#endif
 
 	surf->cached_dlight = (surf->dlightframe == r_framecount);
 
@@ -603,6 +656,30 @@ void R_BuildLightMap (msurface_t *surf, byte *dest, int stride)
 
 	// bound, invert, and shift
 store:
+#ifdef QUAKE_AAR
+	switch (gl_lightmap_format)
+	{
+		case GL_RGBA:
+			aar_lm_store_rgba_a (blocklights, dest, stride, smax, tmax, &aar_lmrows);
+			break;
+
+		case GL_ALPHA:
+		case GL_LUMINANCE:
+			aar_lm_store_l8 (blocklights, dest, stride, smax, tmax, &aar_lmrows);
+			break;
+
+		case MGL_UNSIGNED_SHORT_4_4_4_4:
+			aar_lm_store_4444 (blocklights, dest, stride, smax, tmax, &aar_lmrows);
+			break;
+
+		case MGL_UNSIGNED_SHORT_5_6_5:
+			aar_lm_store_565 (blocklights, dest, stride, smax, tmax, &aar_lmrows);
+			break;
+
+		default:
+			Sys_Error ("Bad lightmap format");
+	}
+#else
 	switch (gl_lightmap_format)
 	{
 		case GL_RGBA:
@@ -712,6 +789,7 @@ store:
 		default:
 			Sys_Error ("Bad lightmap format");
 	}
+#endif
 }
 
 
@@ -810,6 +888,21 @@ static void R_UploadLightmap (int i)
 	lightmap_modified[i] = false;
 	theRect = &lightmap_rectchange[i];
 
+#ifdef QUAKE_AAR
+	/* AAR: only the rectangle R_RenderDynamicLightmaps tracked. The lightmap array
+	 * is BLOCK_WIDTH texels wide, so the rows are unpacked at that pitch; the engine
+	 * sets no other unpack row length, so the default 0 is restored. A rectangle
+	 * already as wide as the page stays one row strip. */
+	if (theRect->w < BLOCK_WIDTH)
+	{
+		glPixelStorei(GL_UNPACK_ROW_LENGTH, BLOCK_WIDTH);
+		glTexSubImage2D(GL_TEXTURE_2D, 0, theRect->l, theRect->t,
+			theRect->w, theRect->h, gl_lightmap_format, GL_UNSIGNED_BYTE,
+			lightmaps+((i* BLOCK_HEIGHT + theRect->t) *BLOCK_WIDTH + theRect->l)*lightmap_bytes);
+		glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+	}
+	else
+#endif
 	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, theRect->t,
 		BLOCK_WIDTH, theRect->h, gl_lightmap_format, GL_UNSIGNED_BYTE,
 		lightmaps+(i* BLOCK_HEIGHT + theRect->t) *BLOCK_WIDTH*lightmap_bytes);
@@ -819,6 +912,76 @@ static void R_UploadLightmap (int i)
 	theRect->h = 0;
 	theRect->w = 0;
 }
+
+#ifdef QUAKE_AAR
+/* The lightmap pass's blend, by lightmap encoding (as R_BlendLightmaps and
+ * R_DrawMultitextureBuffer): luminance and coloured .lit RGBA modulate by the
+ * page's colour, ALPHA by its alpha, and a plain RGBA page holds only inverted
+ * alpha over black. */
+static void R_SetAarLightmapBlend (void)
+{
+	switch (gl_lightmap_format)
+	{
+		case GL_ALPHA:
+			glBlendFunc (GL_ZERO, GL_SRC_ALPHA);
+			break;
+
+		case GL_LUMINANCE:
+		case MGL_UNSIGNED_SHORT_5_6_5:
+			glBlendFunc (GL_ZERO, GL_SRC_COLOR);
+			break;
+
+		default:
+			if (eyecandy)
+				glBlendFunc (GL_ZERO, GL_SRC_COLOR);
+			else
+				glBlendFunc (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+			break;
+	}
+}
+
+static void R_DrawAarSequentialPoly (msurface_t *s, qboolean warp)
+{
+	glpoly_t	*p = s->polys;
+	texture_t	*t = s->texinfo->texture;
+
+	if (!p || p->numverts < 3)
+		return;
+
+	if (t->anim_total)
+		t = R_TextureAnimation (t);
+
+	GL_Bind (t->gl_texturenum);
+	if (warp)
+		DrawGLWaterPoly (p);
+	else
+	{
+		glBegin (GL_POLYGON);
+		mglTV23fv (mini_CurrentContext, VERTEXSIZE, p);
+		glEnd ();
+	}
+
+	if (r_fullbright.value)
+		return;
+
+	GL_Bind (lightmap_textures + s->lightmaptexturenum);
+	R_UploadLightmap (s->lightmaptexturenum);
+	R_SetAarLightmapBlend ();
+	glEnable (GL_BLEND);
+
+	if (warp)
+		DrawGLWaterPolyLightmap (p);
+	else
+	{
+		glBegin (GL_POLYGON);
+		mglTV23fvLM (mini_CurrentContext, VERTEXSIZE, p);
+		glEnd ();
+	}
+
+	glDisable (GL_BLEND);
+	glBlendFunc (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+}
+#endif
 
 
 /*
@@ -836,8 +999,10 @@ void R_DrawSequentialPoly (msurface_t *s)
 	float		*v;
 	int		i;
 	texture_t	*t;
+	#ifndef QUAKE_AAR
 	vec3_t		nv;
 	float		temp; // temp Cowcat
+	#endif
 	glRect_t	*theRect;
 
 	//
@@ -905,6 +1070,9 @@ void R_DrawSequentialPoly (msurface_t *s)
 
 		else
 		{
+			#ifdef QUAKE_AAR
+			R_DrawAarSequentialPoly (s, false);
+			#else
 			p = s->polys;
 
 			if(s->texinfo->texture->anim_total)
@@ -929,7 +1097,6 @@ void R_DrawSequentialPoly (msurface_t *s)
 			glEnd ();
 
 			GL_Bind(lightmap_textures + s->lightmaptexturenum);
-
 			glEnable (GL_BLEND);
 
 			glBegin (GL_POLYGON);
@@ -1006,6 +1173,7 @@ void R_DrawSequentialPoly (msurface_t *s)
 			}
 
 			#endif
+			#endif
 		}
 
 		return;
@@ -1054,6 +1222,10 @@ void R_DrawSequentialPoly (msurface_t *s)
 	// underwater warped with lightmap
 	//
 	R_RenderDynamicLightmaps (s);
+
+	#ifdef QUAKE_AAR
+	R_DrawAarSequentialPoly (s, true);
+	#else
 
 	/* REAL FIX (2026-08-05, -noextensions underwater "totally blue"
 	 * artifact): the -noextensions fallback below (2-pass single-unit
@@ -1151,6 +1323,7 @@ void R_DrawSequentialPoly (msurface_t *s)
 
 		glDisable (GL_BLEND);
 	}
+	#endif
 }
 
 
@@ -1180,6 +1353,17 @@ register instead, which bbb leaves alone. RadeonGL's tools/bbb_scan.py
 finds any such load in every object of both builds.
 ================
 */
+
+#ifdef QUAKE_AAR
+static inline void R_WarpAarWorldVertex (const float *src, float *dst)
+{
+	float z = Q_SIN(src[2]*0.05f+realtime);
+
+	dst[0] = src[0] + 8*Q_SIN(src[1]*0.05f+realtime) * z;
+	dst[1] = src[1] + 8*Q_SIN(src[0]*0.05f+realtime) * z;
+	dst[2] = src[2];
+}
+#endif
 
 void DrawGLWaterPoly (glpoly_t *p)
 {
@@ -1322,7 +1506,9 @@ void R_BlendLightmaps (void)
 {
 	int		i;
 	glpoly_t	*p;
+	#ifndef QUAKE_AAR
 	glRect_t	*theRect;
+	#endif
 	int		fake_multitexture;
 
 	if (r_fullbright.value)
@@ -1375,7 +1561,12 @@ void R_BlendLightmaps (void)
 		//if (!r_lightmap.value)
 			//glEnable (GL_BLEND); // wrong place - Cowcat 2019
 
+		#ifdef QUAKE_AAR
+		glPolygonOffset(-1.f, -1.f);
+		glEnable (GL_POLYGON_OFFSET_FILL);
+		#else
 		glEnable(MGL_Z_OFFSET);
+		#endif
 	}
 
 	for (i=0 ; i<MAX_LIGHTMAPS ; i++)
@@ -1389,7 +1580,11 @@ void R_BlendLightmaps (void)
 
 		if (lightmap_modified[i])
 		{
-			#if 1
+			#ifdef QUAKE_AAR
+
+			R_UploadLightmap (i);
+
+			#elif 1
 
 			lightmap_modified[i] = false;
 			theRect = &lightmap_rectchange[i];
@@ -1444,7 +1639,7 @@ void R_BlendLightmaps (void)
 
 			else if(!fake_multitexture) // just do this for no fake_multitexture - Cowcat
 			{
-				#ifndef AMIGAOS
+				#if !defined(AMIGAOS) && !defined(QUAKE_AAR)
 
 				glBegin (GL_POLYGON);
 				v = p->verts[0];
@@ -1471,7 +1666,11 @@ void R_BlendLightmaps (void)
 	if(fake_multitexture && !r_dowarp) // Cowcat - dowarp check
 		return;
 
+	#ifdef QUAKE_AAR
+	glDisable (GL_POLYGON_OFFSET_FILL);
+	#else
 	glDisable (MGL_Z_OFFSET);
+	#endif
 	glDisable (GL_BLEND);
 
 	#if 0
@@ -1503,6 +1702,41 @@ void R_BlendLightmaps (void)
 
 
 
+#ifdef QUAKE_AAR
+/*
+================
+R_AarRebuildLightmap
+
+Rebuilds a surface's lightmap in the page array and marks the page dirty only for the rows
+whose bytes really changed (aar/lm_dirty.h): a rebuild that stores what is already there
+leaves the page, and its glTexSubImage2D, alone. The builders still refresh the cached light
+styles and dynamic-light flag, so the next frame's checks are the same.
+================
+*/
+static void R_AarRebuildLightmap (msurface_t *fa)
+{
+	int	page = fa->lightmaptexturenum;
+	byte	*base = lightmaps + ((page * BLOCK_HEIGHT + fa->light_t) * BLOCK_WIDTH + fa->light_s) * lightmap_bytes;
+
+	#ifdef LITFILES
+
+	if (eyecandy)
+		R_BuildLightMapColor (fa, base, BLOCK_WIDTH*lightmap_bytes);
+
+	else
+
+	#endif
+		R_BuildLightMap (fa, base, BLOCK_WIDTH*lightmap_bytes);
+
+	if (aar_lmrows.t0 >= aar_lmrows.t1)
+		return;
+
+	lightmap_modified[page] = true;
+	aar_lm_rect_add (&lightmap_rectchange[page], fa->light_s, fa->light_t + aar_lmrows.t0,
+		(fa->extents[0]>>4)+1, aar_lmrows.t1 - aar_lmrows.t0);
+}
+
+#endif
 /*
 ================
 R_RenderBrushPoly
@@ -1512,10 +1746,14 @@ R_RenderBrushPoly
 void R_RenderBrushPoly (msurface_t *fa)
 {
 	texture_t	*t;
+#ifndef QUAKE_AAR
 	byte		*base;
+#endif
 	int		maps;
+#ifndef QUAKE_AAR
 	glRect_t	*theRect;
 	int		smax, tmax;
+#endif
 
 	c_brush_polys++;
 
@@ -1628,6 +1866,9 @@ void R_RenderBrushPoly (msurface_t *fa)
 	dynamic:
 		if (r_dynamic.value)
 		{
+#ifdef QUAKE_AAR
+			R_AarRebuildLightmap (fa);
+#else
 			lightmap_modified[fa->lightmaptexturenum] = true;
 			theRect = &lightmap_rectchange[fa->lightmaptexturenum];
 
@@ -1669,6 +1910,7 @@ void R_RenderBrushPoly (msurface_t *fa)
 
 			#endif
 				R_BuildLightMap (fa, base, BLOCK_WIDTH*lightmap_bytes);	  
+#endif
 		}
 	}
 }	
@@ -1682,10 +1924,14 @@ Multitexture
 
 static void R_RenderDynamicLightmaps (msurface_t *fa)
 {
+#ifndef QUAKE_AAR
 	byte	  *base;
+#endif
 	int	  maps;
+#ifndef QUAKE_AAR
 	glRect_t  *theRect;
 	int	  smax, tmax;
+#endif
 
 	c_brush_polys++;
 
@@ -1714,6 +1960,9 @@ static void R_RenderDynamicLightmaps (msurface_t *fa)
 	 dynamic:
 		if (r_dynamic.value)
 		{
+#ifdef QUAKE_AAR
+			R_AarRebuildLightmap (fa);
+#else
 			lightmap_modified[fa->lightmaptexturenum] = true;
 			theRect = &lightmap_rectchange[fa->lightmaptexturenum];
 
@@ -1755,6 +2004,7 @@ static void R_RenderDynamicLightmaps (msurface_t *fa)
 
 			#endif
 				R_BuildLightMap (fa, base, BLOCK_WIDTH*lightmap_bytes);
+#endif
 		}
 	}
 }
@@ -1900,8 +2150,10 @@ void R_DrawWaterSurfaces (void)
 					break;
 				}
 				// the card warps it from its turb chunk (step 2), or the 68k as before
+				#ifndef QUAKE_AAR
 				if (sh_turb && R_QueueTurb (s))
 					continue;
+				#endif
 
 				GL_Bind(s->texinfo->texture->gl_texturenum); // texture repeated, but few use no texsort - Cowcat 2019
 				r_facecull_water = r_facecull.active;
@@ -1910,7 +2162,9 @@ void R_DrawWaterSurfaces (void)
 			}
 		}
 
+		#ifndef QUAKE_AAR
 		R_FlushTurb (wateralpha);
+		#endif
 		waterchain = NULL;
 	}
 
@@ -2087,7 +2341,9 @@ void DrawTextureChains (void)
 typedef struct
 {
 	int		texnum;		// unit 0: the surface texture, animation resolved
+	#ifndef QUAKE_AAR
 	int		lmtex;		// unit 1: the lightmap page
+	#endif
 	msurface_t	*chain;		// its surfaces, through texturechain
 	int		next;		// 1 + the next batch in the same hash slot, 0 ends
 } worldbatch_t;
@@ -2097,6 +2353,14 @@ static int		numworldbatches;
 static int		worldbatchhash[256];		// 1 + the first batch in the slot, 0 empty
 static float		*worldbatchverts;		// VERTEXSIZE floats per vertex
 static unsigned short	*worldbatchindexes;
+
+#ifdef QUAKE_AAR
+void R_ClearLightPointCache (void);	// gl_rlight.c
+
+static qboolean		aar_worldbatch;
+static unsigned char	aar_worldbatchpages[MAX_LIGHTMAPS];
+static int		numaar_worldbatchpages;
+#else
 
 /* 2026-11-06. The static world vertex array. The batches above copy every
  * visible polygon into worldbatchverts every frame (CopyMem: about 2 ms of a
@@ -2704,6 +2968,7 @@ fail:
 	free (order);
 	R_FreeWorldVertexArray ();
 }
+#endif
 
 /*
 ================
@@ -2817,8 +3082,9 @@ static void R_FlushUnderwater (void)
 ================
 R_BatchSequentialPoly
 
-Queues a surface that R_DrawSequentialPoly would draw through its fake
-multitexture branch; draws anything else at once, as before.
+Queues opaque surfaces by (texture, lightmap page) for native fake
+multitexture, or by texture and independently by lightmap page for AAR's
+single texture unit. Other surfaces are drawn at once, as before.
 ================
 */
 static void R_BatchSequentialPoly (msurface_t *s)
@@ -2826,13 +3092,21 @@ static void R_BatchSequentialPoly (msurface_t *s)
 	texture_t	*t;
 	int		slot, b;
 
+	#ifdef QUAKE_AAR
+	if (!aar_worldbatch || gl_showpolys.value ||
+		(s->flags & (SURF_DRAWSKY|SURF_DRAWTURB)) ||
+		!s->polys || s->polys->numverts < 3 || s->polys->numverts > WORLDBATCH_MAX_VERTS ||
+		!R_AllocWorldBatches ())
+	#else
 	if (gl_mtexable || !(gl_fake_multitexture.value || gl_force_fake_multitex) ||
 		(s->flags & (SURF_DRAWSKY|SURF_DRAWTURB)) || !R_AllocWorldBatches ())
+	#endif
 	{
 		R_DrawSequentialPoly (s);
 		return;
 	}
 
+	#ifndef QUAKE_AAR
 	// the 68k warps a submerged surface unless the card warps its chunk
 	// (gl_shaders.c, sh_underwater; a surface without a chunk stays here)
 	if ((s->flags & SURF_UNDERWATER) && r_dowarp &&
@@ -2846,12 +3120,16 @@ static void R_BatchSequentialPoly (msurface_t *s)
 		underwaterqueue = s;
 		return;
 	}
+	#endif
+
 
 	if (s->texinfo->texture->anim_total)
 		t = R_TextureAnimation (s->texinfo->texture);
 
 	else
 		t = s->texinfo->texture;
+
+	#ifndef QUAKE_AAR
 
 	if (worldvamodel && s >= worldvamodel->surfaces && s < worldvamodel->surfaces + worldvamodel->numsurfaces &&
 		(b = worldvachunk[s - worldvamodel->surfaces]) != 0)
@@ -2873,9 +3151,16 @@ static void R_BatchSequentialPoly (msurface_t *s)
 	}
 
 	slot = (t->gl_texturenum * 31 + s->lightmaptexturenum) & 255;
+	#else
+	slot = t->gl_texturenum & 255;
+	#endif
 
 	for (b = worldbatchhash[slot] ; b ; b = worldbatches[b-1].next)
+		#ifdef QUAKE_AAR
+		if (worldbatches[b-1].texnum == t->gl_texturenum)
+		#else
 		if (worldbatches[b-1].texnum == t->gl_texturenum && worldbatches[b-1].lmtex == s->lightmaptexturenum)
+		#endif
 			break;
 
 	if (!b)
@@ -2888,13 +3173,28 @@ static void R_BatchSequentialPoly (msurface_t *s)
 
 		b = ++numworldbatches;
 		worldbatches[b-1].texnum = t->gl_texturenum;
+		#ifndef QUAKE_AAR
 		worldbatches[b-1].lmtex = s->lightmaptexturenum;
+		#endif
 		worldbatches[b-1].chain = NULL;
 		worldbatches[b-1].next = worldbatchhash[slot];
 		worldbatchhash[slot] = b;
 	}
 
 	R_RenderDynamicLightmaps (s);
+
+	#ifdef QUAKE_AAR
+	if (!r_fullbright.value)
+	{
+		int	page = s->lightmaptexturenum;
+
+		if (!lightmap_polys[page])
+			aar_worldbatchpages[numaar_worldbatchpages++] = page;
+
+		s->polys->chain = lightmap_polys[page];
+		lightmap_polys[page] = s->polys;
+	}
+	#endif
 
 	s->texturechain = worldbatches[b-1].chain;
 	worldbatches[b-1].chain = s;
@@ -2907,6 +3207,122 @@ R_FlushWorldBatches
 Draws and empties the batches R_BatchSequentialPoly queued.
 ================
 */
+#ifdef QUAKE_AAR
+typedef struct
+{
+	int	numverts, numindexes;
+} aar_worlddraw_t;
+
+static void R_SubmitAarWorldDraw (aar_worlddraw_t *draw)
+{
+	if (!draw->numindexes)
+		return;
+
+	glDrawElements (GL_TRIANGLES, draw->numindexes, GL_UNSIGNED_SHORT, worldbatchindexes);
+	draw->numverts = draw->numindexes = 0;
+}
+
+static void R_AppendAarWorldPoly (const glpoly_t *p, aar_worlddraw_t *draw)
+{
+	int			first, i, n = p->numverts;
+	float			*dst;
+	unsigned short		*indexes;
+
+	if (draw->numverts + n > WORLDBATCH_MAX_VERTS)
+		R_SubmitAarWorldDraw (draw);
+
+	first = draw->numverts;
+	dst = worldbatchverts + first * VERTEXSIZE;
+	if (r_dowarp && (p->flags & SURF_UNDERWATER))
+	{
+		const float	*src = p->verts[0];
+
+		// Both passes use the same positions, including the underwater warp.
+		for (i=0 ; i<n ; i++, src += VERTEXSIZE, dst += VERTEXSIZE)
+		{
+			R_WarpAarWorldVertex (src, dst);
+			memcpy (dst + 3, src + 3, 4 * sizeof(float));
+		}
+	}
+	else
+		memcpy (dst, p->verts[0], n * VERTEXSIZE * sizeof(float));
+
+	indexes = worldbatchindexes + draw->numindexes;
+	for (i=2 ; i<n ; i++)
+	{
+		*indexes++ = first;
+		*indexes++ = first + i - 1;
+		*indexes++ = first + i;
+	}
+	draw->numverts += n;
+	draw->numindexes += 3 * (n - 2);
+}
+
+static void R_FlushWorldBatches (void)
+{
+	int	b;
+
+	if (!numworldbatches)
+		return;
+
+	glEnableClientState (GL_VERTEX_ARRAY);
+	glEnableClientState (GL_TEXTURE_COORD_ARRAY);
+	glVertexPointer (3, GL_FLOAT, VERTEXSIZE * sizeof(float), worldbatchverts);
+	glTexCoordPointer (2, GL_FLOAT, VERTEXSIZE * sizeof(float), worldbatchverts + 3);
+
+	for (b=0 ; b<numworldbatches ; b++)
+	{
+		msurface_t	*s;
+		aar_worlddraw_t	draw = {0};
+
+		GL_Bind (worldbatches[b].texnum);
+
+		for (s = worldbatches[b].chain ; s ; s = s->texturechain)
+			R_AppendAarWorldPoly (s->polys, &draw);
+
+		R_SubmitAarWorldDraw (&draw);
+	}
+
+	if (numaar_worldbatchpages)
+	{
+		// Only shade fragments that survived the base pass. The same fans
+		// and model matrix give identical depth in both passes.
+		glDepthFunc (GL_EQUAL);
+		glDepthMask (GL_FALSE);
+		R_SetAarLightmapBlend ();
+		glEnable (GL_BLEND);
+		glTexCoordPointer (2, GL_FLOAT, VERTEXSIZE * sizeof(float), worldbatchverts + 5);
+
+		for (b=0 ; b<numaar_worldbatchpages ; b++)
+		{
+			int		page = aar_worldbatchpages[b];
+			glpoly_t	*p;
+			aar_worlddraw_t	draw = {0};
+
+			GL_Bind (lightmap_textures + page);
+			R_UploadLightmap (page);
+
+			for (p = lightmap_polys[page] ; p ; p = p->chain)
+				R_AppendAarWorldPoly (p, &draw);
+
+			R_SubmitAarWorldDraw (&draw);
+			lightmap_polys[page] = NULL;
+		}
+
+		glDisable (GL_BLEND);
+		glBlendFunc (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		glDepthMask (GL_TRUE);
+		glDepthFunc (gldepthmin <= gldepthmax ? GL_LEQUAL : GL_GEQUAL);
+		numaar_worldbatchpages = 0;
+	}
+
+	glDisableClientState (GL_TEXTURE_COORD_ARRAY);
+	glDisableClientState (GL_VERTEX_ARRAY);
+
+	numworldbatches = 0;
+	memset (worldbatchhash, 0, sizeof(worldbatchhash));
+}
+#else
 static void R_WorldBatchPointers (float *verts)
 {
 	glVertexPointer (3, GL_FLOAT, VERTEXSIZE * sizeof(float), verts);
@@ -3178,6 +3594,7 @@ static void R_FlushWorldBatches (void)
 
 	R_FlushUnderwater ();
 }
+#endif
 
 extern qboolean wireframe;
 extern void R_DrawLinePolys (msurface_t *s);
@@ -3986,6 +4403,7 @@ void R_DrawWorld (void)
 	
 	R_BlendLightmaps ();
 
+	#ifndef QUAKE_AAR
 	/* REAL BUG FIX, 2nd pass (white-texture investigation, 2026-08-03):
 	 * changing gl_fake_multitexture's compiled-in default (above, this
 	 * file) to "0" was NOT sufficient by itself -- this cvar has
@@ -4001,6 +4419,7 @@ void R_DrawWorld (void)
 	 * makes this robust regardless of any cvar/vars.rc state. */
 	if((gl_fake_multitexture.value || gl_force_fake_multitex) && !gl_mtexable)
 		R_DrawMultitextureBuffer();
+	#endif
 
 	if(r_skybox)
 	{
@@ -4350,8 +4769,12 @@ with all the surfaces from all brush models
 ==================
 */
 
+#ifdef QUAKE_AAR
+void GL_BuildLightmaps (void) // only used at level change - cowcat 2019
+#else
 /* 2026-12-01: the body of lightlate.c's GL_BuildLightmaps, which allocates the lightmaps first */
 void GL_BuildLightmapsBase (void) // only used at level change - cowcat 2019
+#endif
 {
 	int	i, j;
 	model_t *m;
@@ -4381,6 +4804,10 @@ void GL_BuildLightmapsBase (void) // only used at level change - cowcat 2019
 
 	#ifndef AMIGAOS
 	gl_lightmap_format = GL_RGBA;
+	#ifdef QUAKE_AAR
+	if (!eyecandy)
+		gl_lightmap_format = GL_LUMINANCE;
+	#endif
 	#else
 	/* 2026-11-06: 8-bit lightmaps by default again (id's own default), the
 	 * 16-bit 4444 format only for coloured .lit lightmaps (-litfiles) or
@@ -4407,8 +4834,10 @@ void GL_BuildLightmapsBase (void) // only used at level change - cowcat 2019
 	else if (COM_CheckParm ("-lm_RGBA"))
 		gl_lightmap_format = GL_RGBA;
 
+	#ifndef QUAKE_AAR
 	else if (COM_CheckParm ("-lm_RGB"))
 		gl_lightmap_format = MGL_UNSIGNED_SHORT_5_6_5;
+	#endif
 
 	switch (gl_lightmap_format)
 	{
@@ -4480,6 +4909,13 @@ void GL_BuildLightmapsBase (void) // only used at level change - cowcat 2019
 
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		#if defined(QUAKE_AAR) && defined(QUAKE_AAR_LIGHTMAP_NO_GENERATE_MIPMAP)
+		/* A host whose MiniGL module takes this per-texture parameter (the qualified
+		 * RasterIX build): the page is a private GL_LINEAR resource whose levels 1..
+		 * are never sampled, so the host need not generate them. Makefile.aar enables
+		 * it by default; AAR_LIGHTMAP_NO_GENERATE_MIPMAP=0 turns it off. */
+		glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, GL_FALSE);
+		#endif
 		glTexImage2D (GL_TEXTURE_2D, 0, gl_lightmap_format, BLOCK_WIDTH, BLOCK_HEIGHT, 0, 
 			gl_lightmap_format, GL_UNSIGNED_BYTE, lm+(i*BLOCK_WIDTH*BLOCK_HEIGHT*lightmap_bytes));
 	}
@@ -4487,14 +4923,25 @@ void GL_BuildLightmapsBase (void) // only used at level change - cowcat 2019
 	if (gl_mtexable)
 		glActiveTextureARB(GL_TEXTURE0_ARB);
 
+	#ifdef QUAKE_AAR
+	aar_worldbatch = aar_gl_arrays && !COM_CheckParm ("-noworldbatch");
+	#else
 	R_BuildWorldVertexArray (cl.worldmodel);
+	#endif
+
+	#ifdef QUAKE_AAR
+	R_ClearLightPointCache ();	// gl_rlight.c (2026-11-06)
+	#else
 	/* 2026-12-01: R_ClearLightPointCache follows in lightlate.c's
 	 * GL_BuildLightmaps (this function kept its size) */
+	#endif
 }
 
+#ifndef QUAKE_AAR
 /* 2026-12-01: GL_BuildLightmapsBase came out shorter (the call above moved
  * to lightlate.c to undo the pointer's 2 bytes, and the alignment rounds by
  * 16): this keeps what follows in place */
 const char rsurf_room2[16] = { 0 };
+#endif
 
 

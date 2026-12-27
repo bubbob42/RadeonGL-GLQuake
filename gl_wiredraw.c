@@ -1,5 +1,7 @@
 #include "quakedef.h"
+#ifndef QUAKE_AAR
 #include <mgl/mglmacros.h>
+#endif
 
 cvar_t	r_showbboxes = {"r_showbboxes","0"};
 

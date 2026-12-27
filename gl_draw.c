@@ -22,7 +22,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 // vid buffer
 
 #include "quakedef.h"
+#ifndef QUAKE_AAR
 #include <mgl/mglmacros.h>
+#endif
 
 #define GL_COLOR_INDEX8_EXT 0x80E5
 
@@ -846,6 +848,14 @@ void Draw_Character (int x, int y, int num)
     
 	GL_Bind (char_texture);
 
+	#if defined(AAR_GL_SCOPE) && !defined(AMIGAOS)
+	// a runtime without the array entry points keeps the immediate quad below
+	if (aar_gl_arrays)
+	{
+		aar_draw_quad2d (x, y, x+8, y+8, fcol, frow, fcol + size, frow + size);
+		return;
+	}
+	#endif
 	#ifndef AMIGAOS
 	glBegin (GL_QUADS);
 	#else
@@ -898,7 +908,11 @@ void Draw_StringN (int x, int y, const char *str, int len)
 	if (off < 0)
 		off = COM_CheckParm ("-nostringn") ? 1 : 0;	// the old way, for comparisons
 
-	if (off)
+	if (off
+#ifdef QUAKE_AAR
+	    || !aar_gl_arrays
+#endif
+	)
 	{
 		for ( ; len > 0 ; len--, str++, x += 8)
 			Draw_Character (x, y, *str);
@@ -1117,6 +1131,13 @@ void Draw_Pic (int x, int y, qpic_t *pic)
 
 	GL_Bind (gl->texnum);
 
+	#if defined(AAR_GL_SCOPE) && !defined(AMIGAOS)
+	if (aar_gl_arrays)
+	{
+		aar_draw_quad2d (x, y, x+pic->width, y+pic->height, gl->sl, gl->tl, gl->sh, gl->th);
+		return;
+	}
+	#endif
 	#ifndef AMIGAOS
 	glBegin (GL_QUADS);
 	#else
@@ -1157,6 +1178,14 @@ void Draw_TransPic (int x, int y, qpic_t *pic)
 	gl = (glpic_t *)pic->data;
 	GL_Bind (gl->texnum);
 
+	#if defined(AAR_GL_SCOPE) && !defined(AMIGAOS)
+	if (aar_gl_arrays)
+	{
+		// the triangles of glBegin (GL_QUADS) with its four texcoord and vertex calls, in one array draw
+		aar_draw_quad2d ((float)x, (float)y, (float)x+pic->width, (float)y+pic->height, gl->sl, gl->tl, gl->sh, gl->th);
+		return;
+	}
+	#endif
 	#ifndef AMIGAOS
 	glBegin (GL_QUADS);
 	#else
@@ -1445,6 +1474,7 @@ Call before beginning any disc IO.
 
 void Draw_BeginDisc (void)
 {
+#ifndef QUAKE_AAR
 	if (!ddisc) // fix - Cowcat 2019
 		return;
   
@@ -1458,6 +1488,7 @@ void Draw_BeginDisc (void)
 	glDrawBuffer  (GL_BACK);
 
 	mglLockMode(gl_lockmode);
+#endif
 }
 
 /*
@@ -1978,7 +2009,7 @@ void GL_Upload8 (byte *data, int width, int height, qboolean mipmap, qboolean al
 		}
 	}
 
-#ifndef AMIGAOS
+#if !defined(AMIGAOS) && !defined(QUAKE_AAR)
 
 	if (VID_Is8bit() && !alpha && (data != scrap_texels[0]))
 	{

@@ -74,7 +74,7 @@ static void AF_NAME (AF_T *lva0, int numverts, short *bv, float *st,
 				if(g > 255) g = 255;
 				if(b > 255) b = 255;
 
-				lva->c = a | (r<<16) | (g<<8) | b;
+				lva->c = a | QGL_RGB(r, g, b);
 			}
 		}
 

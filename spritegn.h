@@ -76,7 +76,11 @@ typedef struct {
   int     height;
   int     numframes;
   float   beamlength;
+#ifdef QUAKE_AAR
+  int synctype; /* 32-bit sync type on disk */
+#else
   synctype_t  synctype;
+#endif
 } dsprite_t;
 
 #define SPR_VP_PARALLEL_UPRIGHT   0
@@ -102,7 +106,11 @@ typedef struct {
 typedef enum { SPR_SINGLE=0, SPR_GROUP } spriteframetype_t;
 
 typedef struct {
+#ifdef QUAKE_AAR
+  int type; /* 32-bit sprite frame type on disk */
+#else
   spriteframetype_t type;
+#endif
 } dspriteframetype_t;
 
 #define IDSPRITEHEADER  (('P'<<24)+('S'<<16)+('D'<<8)+'I')

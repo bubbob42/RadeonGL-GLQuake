@@ -192,6 +192,15 @@ float Q_atof (char *str);
 void Q_memcpy (void *dest, void *src, int count);
 int Q_memcmp (void *m1, void *m2, int count);
 void Q_memset (void *dest, int fill, int count);
+#ifdef QUAKE_AAR
+#define Q_strcpy(dst,src) strcpy(dst,src)
+#define Q_strncpy(dst,src,cnt) strncpy(dst,src,cnt)
+#define Q_strlen(str) strlen(str)
+#define Q_strrchr(str,chr) strrchr(str,chr)
+#define Q_strcat(dst,src) strcat(dst,src)
+#define Q_strcmp(s1,s2) strcmp(s1,s2)
+#define Q_strncmp(s1,s2,cnt) strncmp(s1,s2,cnt)
+#else
 void Q_strcpy (char *dest, char *src);
 void Q_strncpy (char *dest, char *src, int count);
 int Q_strlen (char *str);
@@ -199,9 +208,10 @@ char *Q_strrchr (char *s, char c);
 void Q_strcat (char *dest, char *src);
 int Q_strcmp (char *s1, char *s2);
 int Q_strncmp (char *s1, char *s2, int count);
+#endif
+
 int Q_atoi (char *str);
 float Q_atof (char *str);
-
 #endif
 
 int Q_strcasecmp (char *s1, char *s2);

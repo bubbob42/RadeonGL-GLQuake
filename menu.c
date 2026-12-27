@@ -19,7 +19,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 */
 #include "quakedef.h"
 #include "rglq_version.h"	// RGLQ_VERSION on the credits page
+#ifndef QUAKE_AAR
 #include "videolate.h"		// 2026-11-30: the Video Options pages' variables live here
+#endif
 
 #ifdef _WIN32
 #include "winquake.h"
@@ -40,9 +42,11 @@ void M_Menu_Setup_f (void);
 void M_Menu_Net_f (void);
 void M_Menu_Options_f (void);
 void M_Menu_Keys_f (void);
+#ifndef QUAKE_AAR
 void M_Menu_Sound_f (void);	// 2026-11-06
 void M_Menu_Video_f (void);	// 2026-11-06
 void M_Menu_VideoModes_f (void);	// 2026-11-13
+#endif
 void M_Menu_Help_f (void);
 void M_Menu_Quit_f (void);
 void M_Menu_SerialConfig_f (void);
@@ -62,8 +66,10 @@ void M_Setup_Draw (void);
 void M_Net_Draw (void);
 void M_Options_Draw (void);
 void M_Keys_Draw (void);
+#ifndef QUAKE_AAR
 void M_Video_Draw (void);
 void M_VideoModes_Draw (void);
+#endif
 void M_Help_Draw (void);
 void M_Quit_Draw (void);
 void M_SerialConfig_Draw (void);
@@ -83,8 +89,10 @@ void M_Setup_Key (int key);
 void M_Net_Key (int key);
 void M_Options_Key (int key);
 void M_Keys_Key (int key);
+#ifndef QUAKE_AAR
 void M_Video_Key (int key);
 void M_VideoModes_Key (int key);
+#endif
 void M_Help_Key (int key);
 void M_Quit_Key (int key);
 void M_SerialConfig_Key (int key);
@@ -111,6 +119,7 @@ char	m_return_reason [32];
 
 void M_ConfigureNetSubsystem(void);
 
+#ifndef QUAKE_AAR
 // windowplay -------------------------------------------------
 
 //extern struct Window *QuakeWindow;
@@ -138,6 +147,7 @@ static void checkfmp (void) // Cowcat
 		}
 	}
 }
+#endif
 
 
 /*
@@ -334,6 +344,7 @@ void M_Menu_Main_f (void)
 	m_state = m_main;
 	m_entersound = true;
 
+	#ifndef QUAKE_AAR
 	if(windowplay)
 	{
 		//if(FakeMousePointer) { IN_ShutdownMouse(); DeletePointer(QuakeWindow);}
@@ -344,6 +355,7 @@ void M_Menu_Main_f (void)
 			mglClearPointer(); // new minigl - Cowcat 2022
 		}
     	} 
+	#endif
 }
 
 
@@ -377,7 +389,9 @@ void M_Main_Key (int key)
 			if (cls.demonum != -1 && !cls.demoplayback && cls.state != ca_connected)
 				CL_NextDemo ();
 
+			#ifndef QUAKE_AAR
     			checkfmp(); // Cowcat
+			#endif
 
     			break;
 
@@ -437,7 +451,9 @@ void M_Menu_SinglePlayer_f (void)
 	m_state = m_singleplayer;
 	m_entersound = true;
 
+	#ifndef QUAKE_AAR
 	checkfmp(); // Cowcat
+	#endif
 }
 
 
@@ -548,7 +564,9 @@ void M_Menu_Load_f (void)
 	key_dest = key_menu;
 	M_ScanSaves ();
 
+	#ifndef QUAKE_AAR
 	checkfmp(); // Cowcat
+	#endif
 }
 
 
@@ -568,7 +586,9 @@ void M_Menu_Save_f (void)
 	key_dest = key_menu;
 	M_ScanSaves ();
 
+	#ifndef QUAKE_AAR
 	checkfmp(); // Cowcat
+	#endif
 }
 
 
@@ -690,7 +710,9 @@ void M_Menu_MultiPlayer_f (void)
 	m_state = m_multiplayer;
 	m_entersound = true;
 
+	#ifndef QUAKE_AAR
 	checkfmp(); // Cowcat
+	#endif
 }
 
 
@@ -780,7 +802,9 @@ void M_Menu_Setup_f (void)
 	setup_top = setup_oldtop = ((int)cl_color.value) >> 4;
 	setup_bottom = setup_oldbottom = ((int)cl_color.value) & 15;
 
+	#ifndef QUAKE_AAR
 	checkfmp(); // Cowcat
+	#endif
 }
 
 
@@ -1149,6 +1173,8 @@ again:
 
 #ifdef _WIN32
 #define OPTIONS_ITEMS 17
+#elif defined(QUAKE_AAR)
+#define OPTIONS_ITEMS 14
 #else
 /* 2026-11-06: 16 entries, 0 (Customize details) to 15 (Sound Options). It
  * was 14 with only 13 rows, which left an empty row for the cursor; then
@@ -1166,7 +1192,9 @@ void M_Menu_Options_f (void)
 	m_state = m_options;
 	m_entersound = true;
 
+	#ifndef QUAKE_AAR
 	checkfmp(); // Cowcat
+	#endif
 
 	#ifdef _WIN32
 	if ((options_cursor == 17) && (modestate != MS_WINDOWED))
@@ -1408,8 +1436,10 @@ void M_Options_Draw (void)
   M_Print (16, 136, "            Lookstrafe");
   M_DrawCheckbox (220, 136, lookstrafe.value);
 
+  #ifndef QUAKE_AAR
   M_Print (16, 144, "         Video Options");	// 2026-11-06: the Video Modes page
   M_Print (16, 152, "         Sound Options");	// 2026-11-06: the Sound page
+  #endif
 
   //if (vid_menudrawfn)
     //M_Print (16, 128, "	  Video Options");
@@ -1460,12 +1490,14 @@ void M_Options_Key (int k)
     case 3:
       Cbuf_AddText ("exec default.cfg\n");
       break;
+    #ifndef QUAKE_AAR
     case 14:	// 2026-11-06
       M_Menu_Video_f ();
       break;
     case 15:	// 2026-11-06
       M_Menu_Sound_f ();
       break;
+    #endif
     default:
       M_AdjustSliders (1);
       break;
@@ -1706,6 +1738,7 @@ void M_Keys_Key (int k)
   }
 }
 
+#ifndef QUAKE_AAR
 //=============================================================================
 /* SOUND MENU (2026-11-06)
 
@@ -1973,6 +2006,7 @@ void M_Sound_Key (int k)
  * linked after everything else, so that the page can grow without moving
  * the game's code; the pads that keep menu.o at its 1.7.1 size are at the
  * end of this file. */
+#endif /* !QUAKE_AAR */
 
 //=============================================================================
 /* HELP MENU */
@@ -1987,7 +2021,9 @@ void M_Menu_Help_f (void)
 	m_entersound = true;
 	help_page = 0;
 
+	#ifndef QUAKE_AAR
 	checkfmp(); // Cowcat
+	#endif
 }
 
 void M_Help_Draw (void)
@@ -2118,7 +2154,9 @@ void M_Menu_Quit_f (void)
 	m_entersound = true;
 	msgNumber = rand()&7;
 
+	#ifndef QUAKE_AAR
 	checkfmp(); // Cowcat
+	#endif
 }
 
 void M_Quit_Key (int key)
@@ -2147,7 +2185,7 @@ void M_Quit_Key (int key)
 		case 'y':
 			key_dest = key_console;
 
-			#ifdef GLQUAKE
+			#if defined(GLQUAKE) && !defined(QUAKE_AAR)
 			mglLockMode(MGL_LOCK_AUTOMATIC);  
 			#endif
 
@@ -3515,7 +3553,9 @@ void M_Init (void)
 	Cmd_AddCommand ("menu_options", M_Menu_Options_f);
 	Cmd_AddCommand ("menu_detail", M_Menu_Detail_f);
 	Cmd_AddCommand ("menu_keys", M_Menu_Keys_f);
+	#ifndef QUAKE_AAR
 	Cmd_AddCommand ("menu_video", M_Menu_Video_f);	// 2026-11-07: the Video Modes page (bindable, and for tests)
+	#endif
 	Cmd_AddCommand ("help", M_Menu_Help_f);
 	Cmd_AddCommand ("menu_quit", M_Menu_Quit_f);
 }
@@ -3594,6 +3634,7 @@ void M_Draw (void)
 			M_Keys_Draw ();
 			break;
 
+		#ifndef QUAKE_AAR
 		case m_sound:	// 2026-11-06
 			M_Sound_Draw ();
 			break;
@@ -3605,6 +3646,7 @@ void M_Draw (void)
 		case m_videomodes:	// 2026-11-13
 			M_VideoModes_Draw ();
 			break;
+		#endif
 
 		case m_help:
 			M_Help_Draw ();
@@ -3701,6 +3743,7 @@ void M_Keydown (int key)
 			M_Keys_Key (key);
 			return;
 
+		#ifndef QUAKE_AAR
 		case m_video:	// 2026-11-06
 			M_Video_Key (key);
 			return;
@@ -3708,6 +3751,7 @@ void M_Keydown (int key)
 		case m_videomodes:	// 2026-11-13
 			M_VideoModes_Key (key);
 			return;
+		#endif
 
 		case m_help:
 			M_Help_Key (key);
@@ -3737,9 +3781,11 @@ void M_Keydown (int key)
 			M_Search_Key (key);
 			break;
 
+		#ifndef QUAKE_AAR
 		case m_sound:	// 2026-11-06
 			M_Sound_Key (key);
 			return;
+		#endif
 
 		case m_slist:
 			M_ServerList_Key (key);
@@ -4201,6 +4247,7 @@ void M_Detail_Key (int k)
 	} 
 } 
 
+#ifndef QUAKE_AAR
 //=============================================================================
 /* 2026-11-30: the Video Options pages went to videolate.c (see VIDEO MENU
  * above). Their variables stay here, in the room they left (videolate.h:
@@ -4230,3 +4277,4 @@ char		Menu_DataPad[MENU_PAD_DATA] = {1};
 #if MENU_PAD_BSS > 0
 char		Menu_BssPad[MENU_PAD_BSS] = {0};
 #endif
+#endif /* !QUAKE_AAR */

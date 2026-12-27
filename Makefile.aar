@@ -1,0 +1,48 @@
+# AAR A32 GLQuake. Requires the SDK and its position-independent newlib sysroot.
+# SPDX-License-Identifier: GPL-2.0-or-later
+AAR_SDK ?= /opt/aar-sdk
+APP := glquake
+override AAR_PROFILE := a32
+BUILD ?= build/aar
+
+# This is the classic GL engine, not the AmigaOS or software platform layer.
+SRCS := chase.c cl_demo.c cl_input.c cl_main.c cl_parse.c cl_tent.c cmd.c common.c \
+	console.c crc.c cvar.c host.c host_cmd.c keys.c location.c mathlib.c menu.c \
+	net_loop.c net_main.c net_none.c net_vcr.c pr_cmds.c pr_edict.c pr_exec.c \
+	r_part.c gl_draw.c gl_fog.c gl_mesh.c gl_mirror.c gl_model.c gl_refrag.c \
+	gl_rlight.c gl_rmain.c gl_rmisc.c gl_rsurf.c gl_screen.c gl_warp.c gl_wiredraw.c \
+	sbar.c sbarlate.c sv_main.c sv_move.c sv_phys.c sv_user.c view.c wad.c world.c \
+	zone.c cd_null.c snd_dma.c snd_mem.c snd_mix.c \
+	aar/sys_aar.c aar/vid_aar.c aar/in_aar.c aar/snd_aar.c aar/gl_scope.c
+
+# The existing engine predates modern GCC's stricter C defaults and relies on
+# common symbols. Keep ARM char signed, as on the original targets.
+CFLAGS += -std=gnu11 -Wno-error \
+	-Werror=implicit-function-declaration -Werror=int-conversion \
+	-Werror=incompatible-pointer-types \
+	-fcommon -fsigned-char -D_GNU_SOURCE -I. \
+	-DQUAKE_AAR -DGLQUAKE -DLITFILES -DGLOWEFFECTS -DMGLV3D_NO_ASM -DNDEBUG
+
+# The qualified RasterIX build keeps lightmap pages free of generated mipmaps
+# (gl_rsurf.c). The paired MiniGL module takes GL_GENERATE_MIPMAP per texture;
+# build with AAR_LIGHTMAP_NO_GENERATE_MIPMAP=0 for a host without that parameter.
+AAR_LIGHTMAP_NO_GENERATE_MIPMAP ?= 1
+ifeq ($(AAR_LIGHTMAP_NO_GENERATE_MIPMAP),1)
+CFLAGS += -DQUAKE_AAR_LIGHTMAP_NO_GENERATE_MIPMAP
+endif
+
+include $(AAR_SDK)/mk/aar.mk
+
+# Replace newlib's unwind-aware setjmp with the A32 register-save implementation.
+SETJMP_OBJ := $(OBJ)/aar/setjmp_aar.o
+$(AAR_ELF): $(SETJMP_OBJ)
+$(APP_OBJS): Makefile.aar
+
+$(OBJ)/gl_rsurf.c.o: $(OBJ)/lightmap-mipmap
+$(OBJ)/lightmap-mipmap: FORCE
+	@mkdir -p $(dir $@)
+	@echo "$(AAR_LIGHTMAP_NO_GENERATE_MIPMAP)" | cmp -s - $@ || echo "$(AAR_LIGHTMAP_NO_GENERATE_MIPMAP)" > $@
+
+$(SETJMP_OBJ): aar/setjmp_aar.S Makefile.aar
+	@mkdir -p $(dir $@)
+	$(CC) $(AAR_PROFILE_FLAGS) -fPIE -c -o $@ $<
