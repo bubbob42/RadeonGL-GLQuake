@@ -53,7 +53,15 @@
  */
 
 #include "quakedef.h"
+#ifndef QUAKE_AAR
 #include <mgl/mglmacros.h>
+#endif
+
+#ifdef QUAKE_AAR
+#define SBC_COLOR_TYPE	GL_UNSIGNED_BYTE	// white: the byte order does not matter
+#else
+#define SBC_COLOR_TYPE	MGL_UBYTE_ARGB
+#endif
 
 #define SBC_MAXOPS	192
 #define SBC_MAXSLOTS	3
@@ -863,7 +871,7 @@ static void sbc_draw (const sbcslot_t *s)
 
 		if (sbc_rgl)
 		{
-			glColorPointer (4, MGL_UBYTE_ARGB, sizeof(sbcvert_t), &v->c);
+			glColorPointer (4, SBC_COLOR_TYPE, sizeof(sbcvert_t), &v->c);
 			glHint (GL_RGL_ARRAYS_TAG_HINT, s->tag);
 		}
 

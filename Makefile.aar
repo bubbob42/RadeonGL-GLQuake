@@ -13,7 +13,7 @@ SRCS := chase.c cl_demo.c cl_input.c cl_main.c cl_parse.c cl_tent.c cmd.c common
 	gl_rlight.c gl_rmain.c gl_rmisc.c gl_rsurf.c gl_screen.c gl_warp.c gl_wiredraw.c \
 	sbar.c sbarlate.c sv_main.c sv_move.c sv_phys.c sv_user.c view.c wad.c world.c \
 	zone.c cd_null.c snd_dma.c snd_mem.c snd_mix.c \
-	aar/sys_aar.c aar/vid_aar.c aar/in_aar.c aar/snd_aar.c aar/gl_scope.c
+	aar/sys_aar.c aar/vid_aar.c aar/in_aar.c aar/snd_aar.c aar/gl_scope.c aar/shaders_aar.c sbarcache.c
 
 # The existing engine predates modern GCC's stricter C defaults and relies on
 # common symbols. Keep ARM char signed, as on the original targets.

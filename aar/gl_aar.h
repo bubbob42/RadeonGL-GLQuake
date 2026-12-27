@@ -190,6 +190,7 @@ typedef void     GLvoid;
 typedef void *GLcontext;
 typedef uint32_t ULONG;
 typedef uint16_t UWORD;
+typedef int32_t LONG;
 #define mini_CurrentContext ((GLcontext)0)
 #define GLTexCoord2f(ctx, s, t)               glTexCoord2f((s), (t))
 #define GLVertex3fv(ctx, v)                   glVertex3fv(v)

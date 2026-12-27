@@ -115,6 +115,7 @@ static int dimension(const char *arg, int fallback, int minimum, int maximum)
 
 void VID_Init(unsigned char *palette)
 {
+	int k;	/* the 2D scale, below */
 	aar_surface surface;
 	const aar_gl *gl;
 	uint32_t bind_flags = 0;
@@ -156,8 +157,18 @@ void VID_Init(unsigned char *palette)
 		HAS_GL(DrawArrays) && HAS_GL(DrawElements) && HAS_GL(LockArrays) && HAS_GL(UnlockArrays);
 #undef HAS_GL
 
-	vid.conwidth = dimension("-conwidth", 640, 320, vid_width) & ~7;
-	vid.conheight = dimension("-conheight", vid.conwidth * 3 / 4, 200, vid_height);
+	/* The 2D at a whole multiple of the surface's pixels on both axes, as
+	 * gl_vidamiga.c's VID_SetSizes: R_SetupGL scales the 3D view by
+	 * glwidth / vid.width and glheight / vid.height in integers, so a
+	 * 640 x 480 console on 1280 x 720 (1.5) left the top third of the
+	 * surface undrawn -- each panned page showed its own stale console. */
+	k = vid_width / 640;
+	if (k < 1)
+		k = 1;
+	while (k > 1 && (vid_width / k < 320 || vid_height / k < 200))
+		k--;
+	vid.conwidth = dimension("-conwidth", (vid_width / k) & ~7, 320, vid_width) & ~7;
+	vid.conheight = dimension("-conheight", vid_height / k, 200, vid_height);
 	vid.width = vid.conwidth;
 	vid.height = vid.conheight;
 	vid.aspect = (float)vid.height / vid.width * (320.0f / 240.0f);
