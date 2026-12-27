@@ -215,6 +215,17 @@ float Q_atof (char *str);
 #endif
 
 int Q_strcasecmp (char *s1, char *s2);
+
+/* 2026-12-28: the settings file. The AAR build keeps its own, config-arm.cfg:
+ * it does not know the 68k's video, sound and shader settings, and rewriting
+ * config.cfg dropped them (voltago, 27 Dec: 38 of 106). cmd.c Cmd_Exec_f
+ * reads it for "exec config.cfg" once it exists, until then config.cfg, so
+ * key bindings and game settings come along. */
+#ifdef QUAKE_AAR
+#define CONFIG_NAME	"config-arm.cfg"
+#else
+#define CONFIG_NAME	"config.cfg"
+#endif
 int Q_strncasecmp (char *s1, char *s2, int n);
 
 //============================================================================

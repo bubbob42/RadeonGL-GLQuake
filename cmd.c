@@ -314,6 +314,18 @@ void Cmd_Exec_f (void)
 	}
 
 	mark = Hunk_LowMark ();
+#ifdef QUAKE_AAR
+	/* the AAR build's own settings, once it has written them (common.h
+	 * CONFIG_NAME); until then the 68k's config.cfg below */
+	if (!Q_strcasecmp (Cmd_Argv(1), "config.cfg")
+		&& (f = (char *)COM_LoadHunkFile (CONFIG_NAME)) != NULL)
+	{
+		Con_Printf ("execing %s\n", CONFIG_NAME);
+		Cbuf_InsertText (f);
+		Hunk_FreeToLowMark (mark);
+		return;
+	}
+#endif
 	f = (char *)COM_LoadHunkFile (Cmd_Argv(1));
 
 	if (!f)
