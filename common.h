@@ -27,7 +27,15 @@ typedef unsigned char	  byte;
 #undef true
 #undef false
 
+#ifdef QUAKE_AAR
+/* The ARM ABI makes an enum as small as its values: a qboolean of one byte
+ * lost "flags & FL_ONGROUND" (512, sv_user.c onground), so the player always
+ * moved as in the air: slowly, and without friction. 32 bits, as elsewhere. */
+typedef enum {false, true, qboolean_32_bits = 0x7fffffff}  qboolean;
+typedef char qboolean_has_32_bits[(sizeof(qboolean) == 4) ? 1 : -1];
+#else
 typedef enum {false, true}  qboolean;
+#endif
 
 //============================================================================
 
